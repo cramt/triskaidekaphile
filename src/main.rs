@@ -61,6 +61,8 @@ options:
   --quiet           no per-job lines
   --dry-run         stream only: plan what comes in and say what would
                     run and when it was known, but run nothing
+  --set KNOB=VALUE  build, stream: change one decision constant for this run,
+                    as `sim --set` does (src/policy.rs); recorded in --trace
 ";
 
 struct Args {
@@ -75,6 +77,7 @@ struct Args {
     trace: Option<PathBuf>,
     quiet: bool,
     dry_run: bool,
+    policy: triskaidekaphile::policy::Policy,
     drvs: Vec<DrvPath>,
 }
 
@@ -106,6 +109,7 @@ fn parse_args() -> Result<Args, String> {
         trace: None,
         quiet: false,
         dry_run: false,
+        policy: triskaidekaphile::policy::Policy::default(),
         drvs: Vec::new(),
     };
     while let Some(arg) = it.next() {
@@ -131,6 +135,7 @@ fn parse_args() -> Result<Args, String> {
             "--trace" => a.trace = Some(val("--trace")?.into()),
             "--quiet" => a.quiet = true,
             "--dry-run" => a.dry_run = true,
+            "--set" => a.policy.set(&val("--set")?)?,
             "-h" | "--help" => return Err(USAGE.into()),
             s if s.starts_with('-') => return Err(format!("unknown option {s}\n\n{USAGE}")),
             s => a.drvs.push(DrvPath::parse(s).map_err(|e| e.to_string())?),
@@ -829,6 +834,7 @@ fn real_main(args: Args, lines: Option<stream::Lines>) -> Result<ExitCode, Strin
                 agent: &agent,
             }),
         feed: None,
+        policy: args.policy,
     }
     .run();
     drop(roots);
@@ -887,6 +893,7 @@ fn stream_main(
             quiet: args.quiet,
             prefetch: None,
             feed: Some(rx),
+            policy: args.policy,
         }
         .run();
         (report, feeder.join().expect("the feed thread"))

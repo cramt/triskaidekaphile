@@ -29,6 +29,8 @@ pub struct Record<'a> {
     pub executors: &'a [ExecutorRecord],
     /// sha256 of the history file as the run read it; `None` without one.
     pub history_sha256: Option<&'a str>,
+    /// `run::Report::policy`.
+    pub policy: &'a str,
     pub events: &'a [Event],
     pub jobs: &'a [TraceEntry],
 }
@@ -410,6 +412,7 @@ impl crate::run::Report {
             plan: &self.plan,
             executors: &self.executors,
             history_sha256: history.map(|h| h.sha256.as_str()),
+            policy: &self.policy,
             events: &self.events,
             jobs: &self.trace,
         }

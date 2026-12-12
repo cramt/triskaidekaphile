@@ -221,6 +221,10 @@ pub struct Report {
     pub plan: PlanRecord,
     /// As they were when the run began.
     pub executors: Vec<ExecutorRecord>,
+    /// The decision constants that differ from the default, as `--set`
+    /// writes them; empty when none do. Recorded so a bench variant can be
+    /// seen to have run with its setting (update-8 was an A/A test).
+    pub policy: String,
 }
 
 /// Whether `n`'s outputs will be wanted at home anyway: they are roots, or
@@ -610,7 +614,10 @@ impl<'a> Core<'a> {
         }
 
         world.start();
-        let mut report = Report::default();
+        let mut report = Report {
+            policy: policy.describe(),
+            ..Report::default()
+        };
         let total = plan.nodes.len();
         let finished = 0usize;
         let attempts = vec![0u32; plan.nodes.len()];

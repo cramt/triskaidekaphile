@@ -171,6 +171,8 @@ pub struct Driver<'a> {
     /// (`crate::stream`). The run ends when the plan is done and the last
     /// growth came.
     pub feed: Option<mpsc::Receiver<Growth>>,
+    /// The decision constants; `Policy::default()` but for an experiment.
+    pub policy: crate::policy::Policy,
 }
 
 impl Driver<'_> {
@@ -187,6 +189,7 @@ impl Driver<'_> {
             quiet,
             prefetch,
             feed,
+            policy,
         } = self;
         let holdings = Mutex::new(Holdings::new(executors.len()));
         let sources = Sources {
@@ -206,7 +209,7 @@ impl Driver<'_> {
             nar_cache: prefetch.as_ref().map(|p| p.cache.url()),
             feeding: feed.is_some(),
             holdings: &holdings,
-            policy: crate::policy::Policy::default(),
+            policy,
         };
         thread::scope(|s| {
             let (tx, rx) = mpsc::channel();
