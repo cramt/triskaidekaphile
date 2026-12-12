@@ -14,7 +14,8 @@ usage: triskaidekaphile sim gates [--seeds N] [-v]
 gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
-real decisions, from the history the rounds before it would have left.
+real decisions, from the history it saved where the bench kept one, else
+from the history the rounds before it would have left.
 --lose E [--back S] takes executor E (1 is the first after home) away at
 25, 50 and 75% of each round, for good or for S seconds, and prints
 triskaidekaphile's makespans against no loss and against Nix losing it.
@@ -195,6 +196,28 @@ fn print_lost(set: &Set, loss: &closed::Loss, l: &closed::Lost, policy: Policy) 
 
 /// Every round's seeds together: what a bench set of the same rounds
 /// should land in.
+/// Each round's first admission from what it really started from, against
+/// its record (`closed::first_round_saved`).
+fn print_first_rounds(set: &Set, verbose: bool) {
+    for r in set.rounds() {
+        let f = {
+            let _q = Quiet::new(verbose);
+            closed::first_round_saved(set, r)
+        };
+        let Some(f) = f else { continue };
+        println!(
+            "  {:>6} first admission from its saved history against its record: {} placed, {} on the same machine, {} with the same terms",
+            r.round.tag(),
+            f.placed,
+            f.same_machine,
+            f.same_terms
+        );
+        for d in &f.differences {
+            println!("         {d}");
+        }
+    }
+}
+
 fn print_pooled(judged: &[closed::Judged]) {
     let all: Vec<f64> = judged.iter().flat_map(|j| j.sims.iter().copied()).collect();
     let races: Vec<f64> = judged
@@ -283,7 +306,18 @@ fn gates(seeds: u64, verbose: bool, credit: f64) -> Result<bool, String> {
                 f.placed, f.same_machine, f.same_terms
             );
         }
-        all &= g.median_ok() && g.worst() <= ROUND_BOUND && g.builds_ok() == g.judged.len();
+        if !g.saved_first.is_empty() {
+            let placed: usize = g.saved_first.iter().map(|f| f.placed).sum();
+            let same: usize = g.saved_first.iter().map(|f| f.same_terms).sum();
+            println!(
+                "  first admissions from each round's saved history against its record: {same} of {placed} placements the same, terms and all {}",
+                yes(g.saved_first_exact())
+            );
+        }
+        all &= g.median_ok()
+            && g.worst() <= ROUND_BOUND
+            && g.builds_ok() == g.judged.len()
+            && g.saved_first_exact();
         within += g.within();
         rounds += g.judged.len();
     }
@@ -520,6 +554,9 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     if verbose {
                         println!("         long builds won on: {placements:?}");
                     }
+                }
+                if policy == Policy::default() {
+                    print_first_rounds(&set, verbose);
                 }
             }
             Ok(true)

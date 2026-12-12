@@ -705,6 +705,76 @@ be placed on a machine without the feature. The DAG files keep both views
 the replay uses triskaidekaphile's, since that is what the recorded runs
 did.
 
+### Gate 2 from saved histories
+
+`mixed2` and `wide-today1` are the first sets run by today's code with each
+round's history copied before it (step 0). `mixed2` failed gate 2 (median
+round +14.4%, r2 +40.5%, builds per machine off by 2-2.5) while each
+round's own schedule replayed within 0.9-7.6%. So the decisions differed,
+not the model.
+
+**The cause was the history each round started from.** The replay rebuilt
+it from empty: the warm-up, then today's policy's rounds up to the judged
+one, each learning in the model. `bench/pool.sh` keeps one history file per
+set, and both of `mixed2`'s variants wrote to it. The real r2 therefore
+started from what r1's knee-1 run had learned, which no replay of today's
+rounds saw. The speed probe was not the cause: the replay already used each
+round's recorded speeds. No nondeterminism in triskaidekaphile was found.
+Given what a round read, its first admission is the record's, decision for
+decision.
+
+Now a round with a saved history (`rN-*.history.json` beside a version 2
+record) is replayed from that file (`closed::sequence`). The rest of the
+round's start comes from its record:
+
+- each node's shape, which is how the history knows it (`world::plan_of`);
+- the owner's cpu as the round's sampler read it. luna's owner held
+  1.9-2.9 cores at the start of `mixed2`'s rounds and Callisto's 1.1, and
+  `load::capacity` takes them out of the room. The model still folds the
+  owner's use into the truth's solo times, as gate 1 fitted it.
+
+The truth also learns from rounds of the set run with another policy
+(`Set::others`, `triskaidekaphile-pool+KNOB=V,…`). They are the same builds
+on the same machines. The judged round's tag is left out of both.
+
+`mixed2`, 50 seeds a round, median off by round:
+
+| replay starts from | r1 | r2 | r3 | builds per machine within ±2 |
+|---|---|---|---|---|
+| empty, today's rounds only (before) | +7.5% | +40.5% | +14.4% | 1 of 3 |
+| saved history | -5.5% | -1.9% | -22.0% | 3 of 3 |
+| saved history, variant rounds in the truth | -4.0% | -2.5% | -2.2% | 3 of 3 |
+| the same, and recorded owner readings | **-3.9%** | **-4.1%** | **+2.1%** | 3 of 3, all exact |
+| empty, variant rounds in the truth | +20.8% | +47.8% | +21.7% | 0 of 3 |
+
+- With the saved history alone, r3 replays 22% fast. Its cockatrice ran on
+  Callisto, which only the knee-1 rounds timed, so 51% of its build-seconds
+  were fitted.
+- With the owner readings, the first admission is exact in every round:
+  15 of 15 placements on `mixed2` and 34 of 34 on `wide-today1`, on the
+  same machine with the same `run`, `harm`, `risk` and `fits` to 0.1%.
+  Without them, luna showed room for a fifth build that the real run did
+  not have.
+
+Gate 2 on the two sets:
+
+| set | median round, off (bound) | worst round (25%) | real within p5-p95 | builds ±2 | first admissions exact |
+|---|---|---|---|---|---|
+| `mixed2` | r3, 2.1% (5%) | 4.1% | 3 of 3 | 3 of 3 | 15 of 15 |
+| `wide-today1` | r5, 2.5% (10%) | 9.7% | 4 of 5 | 5 of 5 | 34 of 34 |
+
+`wide-today1` was 5.9% off on its median round and 20.0% on r3 from
+empty histories. The older sets kept no history and replay as before.
+Over all seven sets, 20 of 31 rounds fall within p5-p95, against the 80%
+bound, and the older sets are the ones that miss. `cargo test` holds the
+exact first admissions and `mixed2`'s 5% bound.
+
+Every policy question below that is asked of `mixed2` or `wide-today1`
+replays their rounds from these saved histories, with `--lose` too. Each variant is replayed
+from the same file as today's policy. A set of the variant alone would
+start from its own warm-up, so this is the paired comparison that the
+bench's shared history also made.
+
 ## Nix as a baseline
 
 For "triskaidekaphile against Nix" to mean something in simulation, Nix

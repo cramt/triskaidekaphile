@@ -89,6 +89,9 @@ and left luna idle. The variant with crowding from one charged core per
 physical core won all 3 rounds against the default, which can put both long
 builds on one machine. The set's NOTES.md has the placements, and the
 simulator's predictions, which were right in direction but not in level.
+Replayed from each round's saved history, the simulator lands within
+2.1-4.1% of every round, and its first admissions match the records
+decision for decision.
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):
@@ -107,8 +110,9 @@ Nix takes 1.30x as long, and loses every round. The same two machines gave
   of this bench's 26 builds charged as serial.
 
 Build dirs in RAM made no difference on a quiet luna (per-build ratio
-0.967). The replay simulator reproduces the set: its median round is 5.9%
-off and its worst 20.0% (`triskaidekaphile sim`, the set's NOTES.md).
+0.967). The replay simulator reproduces the set from each round's saved
+history: its median round is 2.5% off and its worst 9.7%
+(`triskaidekaphile sim`, the set's NOTES.md).
 
 **A real deploy** (`bench/update.sh`): the owner's own nixconf at a commit
 not yet deployed (new pins), the systems of five hosts, from the start of

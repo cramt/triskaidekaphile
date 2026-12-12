@@ -1,15 +1,16 @@
-//! The real decisions against the model (gate 2). No recorded round kept
-//! the history it started from (`bench/pool.sh` deletes it before the
-//! warm-up, and version 1 records have no digest), so each round is
-//! replayed in order from an empty history, as the set ran: the warm-up,
-//! then each round up to the one judged, each learning into the history
-//! the next reads. The truth for all of them leaves the judged round out.
+//! The real decisions against the model (gate 2). A round whose bench kept
+//! the history it started from (`rN-*.history.json`, `mixed2` on) is
+//! replayed from that file. For older rounds, which kept none, the history
+//! is rebuilt: each round is replayed in order from an empty history, as
+//! the set ran (the warm-up, then each round up to the one judged), each
+//! learning into the history the next reads. The truth leaves the judged
+//! round out either way.
 
 use crate::history::History;
 use crate::policy::Policy;
 use crate::sched::ExecutorId;
 
-use super::set::{Ended, RecordedRun, Round, Set};
+use super::set::{Ended, RecordedRun, Round, Set, Start};
 use super::truth::{Noise, Truth, median, noise};
 use super::world::{Knobs, Replay, Scenario, replay};
 
@@ -98,30 +99,34 @@ fn seed_of(seed: u64, round: Round) -> u64 {
         }
 }
 
-/// Replays `upto` and the rounds before it, in order, on each round's own
-/// executors; returns `upto`'s replay.
+/// The history a round started from: the one it really read, where the
+/// bench kept it, and its replay's start.
+pub fn saved(r: &RecordedRun) -> Option<(History, &Start)> {
+    let s = r.start.as_ref()?;
+    let b = std::fs::read(&s.history).ok()?;
+    Some((History::from_bytes(&b, &s.history), s))
+}
+
+/// Replays `upto` from the history it started from (`history_before`).
 fn sequence(
     set: &Set,
-    upto: Round,
+    upto: &RecordedRun,
     truth: &Truth,
     seed: u64,
     noise: &Noise,
     policy: Policy,
     world: Scenario,
 ) -> Replay {
-    let mut history = History::default();
-    let mut last = None;
-    for r in set.runs.iter().filter(|r| r.round <= upto) {
-        let knobs = Knobs {
-            seed: seed_of(seed, r.round),
-            noise,
-            policy,
-            world,
-            outage: None,
-        };
-        last = Some(replay(&set.dag, &r.profiles, truth, &mut history, knobs));
-    }
-    last.expect("the judged round")
+    let (mut history, start) = history_before(set, upto, truth, seed, noise, policy);
+    let knobs = Knobs {
+        seed: seed_of(seed, upto.round),
+        noise,
+        policy,
+        world,
+        outage: None,
+        start,
+    };
+    replay(&set.dag, &upto.profiles, truth, &mut history, knobs)
 }
 
 /// Every round but the warm-up, `seeds` times each, with `policy` in every
@@ -148,7 +153,7 @@ pub fn judge(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Vec<Judg
                 long_on: Vec::new(),
             };
             for seed in 0..seeds {
-                let rep = sequence(set, r.round, &truth, seed, &noise, policy, world);
+                let rep = sequence(set, r, &truth, seed, &noise, policy, world);
                 j.sims.push(rep.makespan());
                 j.sim_builds.push(rep.builds_on(r.profiles.len()));
                 j.fitted.push(rep.fitted());
@@ -204,6 +209,7 @@ pub fn warmup_first_round(set: &Set) -> Option<FirstRound> {
             policy: Policy::default(),
             world: Scenario::default(),
             outage: None,
+            start: None,
         },
     );
     let sim = rep.first_places();
@@ -236,6 +242,76 @@ pub fn warmup_first_round(set: &Set) -> Option<FirstRound> {
     Some(out)
 }
 
+/// A round's first admission replayed from what it really started from
+/// (its saved history, shapes, executors and readings) against its record,
+/// decision for decision: gate 2's "first round, exactly". This needs no
+/// model, since nothing has run yet, so a difference is in the seam or in
+/// what the replay is given.
+pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
+    let (mut history, start) = saved(r)?;
+    let truth = set.truth(None, &set.siblings());
+    let noise = Noise::none();
+    let rep = replay(
+        &set.dag,
+        &r.profiles,
+        &truth,
+        &mut history,
+        Knobs {
+            seed: 0,
+            noise: &noise,
+            policy: r.policy,
+            world: Scenario::default(),
+            outage: None,
+            start: Some(start),
+        },
+    );
+    let sim = rep.first_terms();
+    let mut out = FirstRound {
+        placed: start.places.len(),
+        same_machine: 0,
+        same_terms: 0,
+        differences: Vec::new(),
+    };
+    // the record prints to the nanosecond; 1 ms is the clock's own wander
+    // between a real run's decisions in one admission
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-3 * a.abs().max(1.0);
+    for (i, p) in start.places.iter().enumerate() {
+        let Some(s) = sim.get(i).filter(|s| s.name == p.name) else {
+            out.differences.push(format!(
+                "{}: placed {}th in the record, the sim placed {:?} there",
+                p.name,
+                i + 1,
+                sim.get(i).map(|s| &s.name)
+            ));
+            continue;
+        };
+        out.same_machine += usize::from(s.on == p.on);
+        let same = p.terms.len() == s.terms.len()
+            && p.terms.iter().zip(&s.terms).all(|(a, b)| {
+                a.on == b.on
+                    && a.fits == b.fits
+                    && near(a.run, b.run)
+                    && near(a.harm, b.harm)
+                    && near(a.risk, b.risk)
+            });
+        out.same_terms += usize::from(same);
+        if s.on != p.on || !same {
+            out.differences.push(format!(
+                "{}: record on {} {:?}, sim on {} {:?}",
+                p.name, p.on, p.terms, s.on, s.terms
+            ));
+        }
+    }
+    if sim.len() != start.places.len() {
+        out.differences.push(format!(
+            "the record placed {} at its first admission, the sim {}",
+            start.places.len(),
+            sim.len()
+        ));
+    }
+    Some(out)
+}
+
 /// A whole set in order from an empty history, with one truth (every
 /// round) and one set of executors (the first round's), so only what the
 /// history learned differs from round to round: each round's makespans,
@@ -254,6 +330,7 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
                 policy: Policy::default(),
                 world: Scenario::default(),
                 outage: None,
+                start: None,
             };
             out[i]
                 .1
@@ -298,27 +375,32 @@ pub struct Lost {
     pub nix_lost_keepalive: Vec<Vec<f64>>,
 }
 
-/// The history the rounds before `upto` leave, in order from empty.
-fn history_before(
+/// The history `upto` started from: the one it saved, else what the rounds
+/// before it leave, in order from empty.
+fn history_before<'s>(
     set: &Set,
-    upto: Round,
+    upto: &'s RecordedRun,
     truth: &Truth,
     seed: u64,
     noise: &Noise,
     policy: Policy,
-) -> History {
+) -> (History, Option<&'s Start>) {
+    if let Some((h, start)) = saved(upto) {
+        return (h, Some(start));
+    }
     let mut history = History::default();
-    for r in set.runs.iter().filter(|r| r.round < upto) {
+    for r in set.runs.iter().filter(|r| r.round < upto.round) {
         let knobs = Knobs {
             seed: seed_of(seed, r.round),
             noise,
             policy,
             world: Scenario::default(),
             outage: None,
+            start: None,
         };
         replay(&set.dag, &r.profiles, truth, &mut history, knobs);
     }
-    history
+    (history, None)
 }
 
 pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, String> {
@@ -350,13 +432,14 @@ pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, 
         alone.remotes[remote].max_jobs = 0;
         let truth = set.truth(Some(r.round), &siblings);
         for seed in 0..seeds {
-            let history = history_before(set, r.round, &truth, seed, &noise, policy);
+            let (history, start) = history_before(set, r, &truth, seed, &noise, policy);
             let knobs = |outage| Knobs {
                 seed: seed_of(seed, r.round),
                 noise: &noise,
                 policy,
                 world: Scenario::default(),
                 outage,
+                start,
             };
             let base = replay(
                 &set.dag,
@@ -443,7 +526,7 @@ pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, St
     let truth = set.truth(None, &set.siblings());
     let noise = noise(set);
     let home = &w.profiles[0];
-    let (plan, _) = super::world::plan_of(&set.dag);
+    let (plan, _) = super::world::plan_of(&set.dag, None);
     let mut oracle = History::default();
     for n in &plan.nodes {
         let name = n.class.name();
@@ -468,6 +551,7 @@ pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, St
                 policy,
                 world: Scenario::default(),
                 outage: None,
+                start: None,
             };
             let empty = replay(
                 &set.dag,

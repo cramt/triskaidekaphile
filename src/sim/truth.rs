@@ -142,11 +142,10 @@ impl Truth {
     /// recorded time crowded at 6 parallelism on 4 cores is less crowded
     /// at a credit of 1.5, so its solo time is longer.
     pub fn fit_with(set: &Set, leave_out: Option<Round>, credit: f64) -> Truth {
-        let all: Vec<&RecordedRun> = set.runs.iter().collect();
+        let all: Vec<&RecordedRun> = set.all_runs().collect();
         let par = parallelism(&all);
         let train: Vec<&RecordedRun> = set
-            .runs
-            .iter()
+            .all_runs()
             .filter(|r| Some(r.round) != leave_out)
             .collect();
         let mut t = Truth {
@@ -154,7 +153,7 @@ impl Truth {
             credit,
             ..Truth::default()
         };
-        for r in &set.runs {
+        for r in set.all_runs() {
             for p in &r.profiles {
                 t.cores
                     .insert(p.host.clone(), f64::from(p.physical_cores.max(1)));
@@ -351,7 +350,7 @@ impl Noise {
 /// recorded contention), as robust standard deviations.
 pub fn noise(set: &Set) -> Noise {
     let mut by_job: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    for held in &set.runs {
+    for held in set.all_runs() {
         let t = Truth::fit(set, Some(held.round));
         for j in held.jobs.iter().filter(|j| timed(j)) {
             let host = &held.profiles[j.on].host;

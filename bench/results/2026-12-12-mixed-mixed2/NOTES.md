@@ -65,3 +65,22 @@ likely have ended near 900 s.
 - **Gate 2 fails here** (median round +14.4%, against 5% for mixed). The
   cause is open. Candidates are the load readings the model generates and
   the speed probe at the start of each run.
+
+*Later: the cause was the history.* The replay rebuilt each round's history
+from empty, replaying only today's policy's rounds. The real rounds read
+one history file that both variants wrote, so r2 started from what r1's
+knee-1 run had learned. Replayed from the saved `rN-*.history.json`, with
+the recorded owner readings and the variant rounds in the truth, each
+round's first admission matches its record decision for decision (15 of
+15 placements, every term), and the rounds land at:
+
+| | r1 | r2 | r3 |
+|---|---|---|---|
+| real | 1,163.5 | 994.8 | 1,083.7 |
+| sim median | 1,117.8 | 954.1 | 1,107.0 |
+| off | -3.9% | -4.1% | +2.1% |
+| real in sim p5–p95 | yes | yes | yes |
+| builds per machine, real / sim | 2,11 / 2,11 | 4,9 / 4,9 | 11,2 / 11,2 |
+
+Gate 2 holds on this set. docs/research/simulator.md ("Gate 2 from saved
+histories") has which part of the fix moved what.
