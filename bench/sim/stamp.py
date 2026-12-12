@@ -17,8 +17,20 @@ import time
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
+# What the simulator reads: when each build, substitution and copy started
+# and stopped, and on which machine. Build log lines, progress and Nix's own
+# telemetry uploads were 98% of the stream (49 MB in wide-today1).
+KEPT_ACTIVITIES = {
+    100,  # copyPath
+    104,  # builds
+    105,  # build
+    108,  # substitute
+    111,  # buildWaiting
+}
+
 
 def main(events_path: str, log_path: str) -> None:
+    kept = set()
     with open(events_path, "w") as events, open(log_path, "w") as log:
         for line in sys.stdin:
             t = time.time()
@@ -31,7 +43,13 @@ def main(events_path: str, log_path: str) -> None:
                 log.write(line)
                 continue
             ev["t"] = t
-            events.write(json.dumps(ev, separators=(",", ":")) + "\n")
+            action = ev.get("action")
+            if action == "start" and ev.get("type") in KEPT_ACTIVITIES:
+                kept.add(ev.get("id"))
+            if (action == "start" and ev.get("id") in kept) or (
+                action == "stop" and ev.get("id") in kept
+            ) or (action == "msg" and ev.get("level", 9) <= 1):
+                events.write(json.dumps(ev, separators=(",", ":")) + "\n")
             if ev.get("action") == "msg" and ev.get("level", 0) <= 3:
                 log.write(ANSI.sub("", ev.get("msg", "")) + "\n")
             elif ev.get("action") == "start" and ev.get("type") == 105:
