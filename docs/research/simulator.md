@@ -1,6 +1,6 @@
 # A replay simulator
 
-*2026-12-12, design. Steps 1-6 are in `src/`: "Run record v2" and the "As built" sections say where they differ from it.*
+*2026-12-12, design. Steps 1-7 are in `src/`: "Run record v2" and the "As built" sections say where they differ from it. Step 7's predictions, written before their bench sets ran, are under "Predictions".*
 
 This design runs the real scheduling code against a virtual clock and
 modelled machines, from recorded runs, in seconds. The bench then only has
@@ -1058,6 +1058,47 @@ no loss):
   mixed -3.2% at credit 1; -0.9% and -0.8% at 1.25), it is the variant
   that is no worse than today's anywhere these replays looked.
 
+#### The cold-build prior
+
+A build history has never seen costs `History::typical_build`: the median
+over every package built for 10 s or more. In mixed-1's history that is
+272.8 s at speed 1, which is about 510 s on luna at its probed 0.535. The
+idea was to fall back by role across packages first, so that a new
+package's `-vendor` step costs what other packages' vendor steps did.
+
+It was not built, because nothing could learn it or be judged by it:
+
+- No history holds a role record. Roles were first keyed today
+  (`ec6912e`), and luna's own history (310 records) and every bench
+  history have 0 `:role:` keys.
+- No run record has a role step to learn one from. Across the 504 builds
+  in luna's 59 run records and every bench record, no build is a vendor,
+  `-env`, `-deps` or similar step: the bench caches them, and the deploys
+  build none.
+- No replayable plan has a role node. `bench/sim/dags/` holds only the
+  salted top-level packages, so a role fallback would change no decision
+  in any replay. That is a certainty, not a measurement.
+
+What the sim can bound is the best any cold prior could do.
+`sim SET --cold` replays the warm-up, the one round that starts from an
+empty history, from an empty history and from one that knows every build's
+true solo time and parallelism on home (under its pname, so read as learned
+elsewhere and doubted 2x), 50 seeds each:
+
+| set | empty history | knows every build | paired | with knee 1 |
+|---|---|---|---|---|
+| wide-today1 | 227.3 (208.6-256.2) | 212.8 (193.9-238.6) | -7.1% | -8.8% |
+| `two1` | 196.8 (186.3-214.0) | 193.2 (177.5-210.4) | -2.0% | |
+| `full2` | 106.9 (102.1-111.9) | 102.2 (95.2-107.4) | -4.9% | |
+| mixed-1 | 1,860.1 (1,625.6-2,210.0) | 2,035.3 (1,744.7-2,483.5) | +11.5% | -2.3% |
+
+A perfect prior is worth 2-9% on a cold wide run, and a cross-package
+median is much less than perfect. On mixed-1 it costs 11.5%. Knowing the
+long builds' 2,000 s, today's knee packs both on Callisto (question 1),
+while the blind run takes them for 60 s builds, calls them stragglers at
+149 s and starts copies of both on luna. With knee 1 it gains 2.3%. Until
+role steps are recorded, a better cold prior is not where the time is.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -1159,6 +1200,7 @@ always runs `Policy::default()`.
 | P7 | `wide`, luna + Callisto, 5 rounds | knee 1 | 217.7 s | 187.4-253.3 | 2.1% under P3 seed for seed at credit 1, 0.9% at 1.25 |
 | P8 | `wide`, Callisto switched off at about 50% of each round, not back | today's | 290.4 s | 250.4-345.8 | no job fails; Nix in the same rounds does not finish within 2 hours unless its ssh gets `ServerAliveInterval` |
 | P9 | `mixed`, Callisto switched off at about 50% of each round, not back | today's | 1,965.6 s | 1,602.0-2,941.7 | no job fails; P2's variant takes 2,268.2 (1,766.1-2,644.4) |
+| P10 | the warm-up of P3's set (empty history) | today's | 227.3 s | 208.6-256.2 | a perfect cold prior would take 212.8 |
 
 ## Risks
 

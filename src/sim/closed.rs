@@ -425,3 +425,59 @@ pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, 
     }
     Ok(out)
 }
+
+/// The cold-build prior's bound (question 5): the warm-up, which starts
+/// from an empty history, replayed from one too, and from a history that
+/// knows every build as well as a prior learned from other packages ever
+/// could: its true solo time and parallelism on home, under its pname, so
+/// the estimates read it as learned elsewhere (`Source::Learned`, doubted
+/// 2x), not as home's own. Per seed, (empty, oracle) makespans.
+pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, String> {
+    use crate::history::{JobKind, Measured};
+    use crate::worker::usage::{Reported, Usage};
+    let w = set
+        .runs
+        .iter()
+        .find(|r| r.round == Round::Warmup)
+        .ok_or_else(|| format!("{}: no warm-up", set.name))?;
+    let truth = set.truth(None, &set.siblings());
+    let noise = noise(set);
+    let home = &w.profiles[0];
+    let (plan, _) = super::world::plan_of(&set.dag);
+    let mut oracle = History::default();
+    for n in &plan.nodes {
+        let name = n.class.name();
+        let Some(solo) = truth.work(name, &home.host) else {
+            continue;
+        };
+        let cpu = std::time::Duration::from_secs_f64(solo.secs * truth.par(name));
+        oracle.record_job(
+            &crate::cost::subject(n, JobKind::Build),
+            &Measured {
+                wall: std::time::Duration::from_secs_f64(solo.secs / home.speed),
+                usage: Usage::Daemon(Reported::cpu_only(cpu)).per_speed(home.speed),
+                scratch: crate::scratch::Scratch::Disk,
+            },
+        );
+    }
+    Ok((0..seeds)
+        .map(|seed| {
+            let knobs = Knobs {
+                seed: seed_of(seed, Round::Warmup),
+                noise: &noise,
+                policy,
+                world: Scenario::default(),
+                outage: None,
+            };
+            let empty = replay(
+                &set.dag,
+                &w.profiles,
+                &truth,
+                &mut History::default(),
+                knobs,
+            );
+            let known = replay(&set.dag, &w.profiles, &truth, &mut oracle.clone(), knobs);
+            (empty.makespan(), known.makespan())
+        })
+        .collect())
+}

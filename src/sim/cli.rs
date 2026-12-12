@@ -18,6 +18,9 @@ real decisions, from the history the rounds before it would have left.
 --lose E [--back S] takes executor E (1 is the first after home) away at
 25, 50 and 75% of each round, for good or for S seconds, and prints
 triskaidekaphile's makespans against no loss and against Nix losing it.
+--cold replays the warm-up from an empty history and from one that knows
+every build's true time, which bounds what a better cold-build prior can
+gain.
 --json PATH writes each round's replays seed by seed.
 --core-credit X gives the model X cores of processor sharing per physical
 core (1, as fitted, by default), to see whether a policy's gain rests on
@@ -375,6 +378,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut json: Option<String> = None;
     let mut lose: Option<usize> = None;
     let mut back: Option<f64> = None;
+    let mut cold = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -401,6 +405,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                         .ok_or("--back takes seconds")?,
                 )
             }
+            "--cold" => cold = true,
             "--json" => json = Some(it.next().ok_or("--json takes a path")?.clone()),
             "--set" => policy.set(it.next().ok_or("--set takes KNOB=VALUE")?)?,
             "--core-credit" => {
@@ -424,6 +429,26 @@ pub fn main(args: &[String]) -> Result<bool, String> {
             Err("the gates hold today's policy; --set is for a set's replays".into())
         }
         Some("gates") => gates(seeds, verbose, world.core_credit.get()),
+        Some(_) if cold => {
+            for name in &sets {
+                let set = Set::load(name)?;
+                let runs = {
+                    let _q = Quiet::new(verbose);
+                    closed::cold(&set, seeds, policy)?
+                };
+                let empty: Vec<f64> = runs.iter().map(|r| r.0).collect();
+                let known: Vec<f64> = runs.iter().map(|r| r.1).collect();
+                println!(
+                    "{}, {} policy: the warm-up from an empty history {}, from one that knows every build {} {}",
+                    set.name,
+                    policy.describe(),
+                    spread(&empty),
+                    spread(&known),
+                    paired(&known, &empty),
+                );
+            }
+            Ok(true)
+        }
         Some(_) if lose.is_some() || back.is_some() => {
             let on = lose.ok_or("--back needs --lose")?;
             for name in &sets {
