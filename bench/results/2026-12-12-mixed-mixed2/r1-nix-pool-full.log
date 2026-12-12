@@ -1,0 +1,35 @@
+these 13 derivations will be built:
+  /nix/store/15n9fcvc56hr8sg72x0xhmv1fivh2q1h-agentsview-0.46.1.drv
+  /nix/store/1walamlkc594gbihchwcdyy8dp80cpl2-pi-coding-agent-1.8.0.drv
+  /nix/store/20y5m8is8y5kffkjvymb211i68qj6bb9-agent-browser-0.42.0.drv
+  /nix/store/5giklfmqxsi6i3kkc4p5g7f2lq6skfvz-cpa-prometheus-0.2.4.drv
+  /nix/store/5p28a6zsslin0np46z697xsa5ss6b8lw-posthog-cli-0.20.2.drv
+  /nix/store/7gnnpwmky9rgfb71v3v4k30s3kkc2wqx-fluxer-2026.1129.234430.drv
+  /nix/store/9kp958bayhn0radxd5pjsgv1qhq41gix-caddy-cloudflare-2.11.7.drv
+  /nix/store/hi70ga2ajrsmpq5j1bxgacssfvdcqg8w-cockatrice-2026-10-25-Release-3.1.2.drv
+  /nix/store/imp20fi3mmszxv42aygqlfj9y8khgi22-terraform-provider-mimir-1.2.0.drv
+  /nix/store/iqrrawnjjwgq3n1ya87wkkixpk1lwpwi-terraform-provider-better-uptime-0.22.5.drv
+  /nix/store/l0ipmsq6m6vj8mn9g121m0lgbkfg2qdy-t3code-declare-0.1.0.drv
+  /nix/store/y2mfn2vj5rhffgbxdql6mld03vvx7a2c-rhystic-tracker-1.9.3.drv
+  /nix/store/qdjjkvyrgib4pv54rg85fscf0cc7lqbb-triskaidekaphile-mixed.drv
+building '/nix/store/7gnnpwmky9rgfb71v3v4k30s3kkc2wqx-fluxer-2026.1129.234430.drv'
+building '/nix/store/20y5m8is8y5kffkjvymb211i68qj6bb9-agent-browser-0.42.0.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/15n9fcvc56hr8sg72x0xhmv1fivh2q1h-agentsview-0.46.1.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/9kp958bayhn0radxd5pjsgv1qhq41gix-caddy-cloudflare-2.11.7.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/hi70ga2ajrsmpq5j1bxgacssfvdcqg8w-cockatrice-2026-10-25-Release-3.1.2.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/5giklfmqxsi6i3kkc4p5g7f2lq6skfvz-cpa-prometheus-0.2.4.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/1walamlkc594gbihchwcdyy8dp80cpl2-pi-coding-agent-1.8.0.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/5p28a6zsslin0np46z697xsa5ss6b8lw-posthog-cli-0.20.2.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/y2mfn2vj5rhffgbxdql6mld03vvx7a2c-rhystic-tracker-1.9.3.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/l0ipmsq6m6vj8mn9g121m0lgbkfg2qdy-t3code-declare-0.1.0.drv'
+building '/nix/store/iqrrawnjjwgq3n1ya87wkkixpk1lwpwi-terraform-provider-better-uptime-0.22.5.drv'
+building '/nix/store/imp20fi3mmszxv42aygqlfj9y8khgi22-terraform-provider-mimir-1.2.0.drv'
+building '/nix/store/15n9fcvc56hr8sg72x0xhmv1fivh2q1h-agentsview-0.46.1.drv'
+building '/nix/store/20y5m8is8y5kffkjvymb211i68qj6bb9-agent-browser-0.42.0.drv'
+building '/nix/store/9kp958bayhn0radxd5pjsgv1qhq41gix-caddy-cloudflare-2.11.7.drv'
+building '/nix/store/hi70ga2ajrsmpq5j1bxgacssfvdcqg8w-cockatrice-2026-10-25-Release-3.1.2.drv'
+building '/nix/store/5giklfmqxsi6i3kkc4p5g7f2lq6skfvz-cpa-prometheus-0.2.4.drv'
+building '/nix/store/1walamlkc594gbihchwcdyy8dp80cpl2-pi-coding-agent-1.8.0.drv'
+building '/nix/store/5p28a6zsslin0np46z697xsa5ss6b8lw-posthog-cli-0.20.2.drv'
+building '/nix/store/y2mfn2vj5rhffgbxdql6mld03vvx7a2c-rhystic-tracker-1.9.3.drv'
+building '/nix/store/qdjjkvyrgib4pv54rg85fscf0cc7lqbb-triskaidekaphile-mixed.drv'

@@ -74,6 +74,22 @@ See [Milestone 2 status](#milestone-2-status).
 
 ## Bench numbers
 
+**Big builds, two machines** (`bench/pool.sh`, `bench/mixed.nix`: the
+owner's own packages, among them two ~1,000–2,000 s builds; luna and
+Callisto, set `2026-12-12-mixed-mixed2` at `4dcebef`, 3 rounds):
+
+| | mean | rounds |
+|---|---|---|
+| `nix build`, max-jobs = threads | 2,038.8 s | 2,032.8, 2,033.7, 2,049.9 |
+| triskaidekaphile | 1,085.7 s | 1,166.6, 997.6, 1,092.9 |
+| triskaidekaphile, `--set full_speed_per_core=1,race_margin=off,idle_race_margin=off,hedge_share=off` | **1,010.2 s** | 1,068.4, 873.6, 1,088.5 |
+
+Nix takes 1.88x as long: it put both long builds on Callisto every round
+and left luna idle. The variant with crowding from one charged core per
+physical core won all 3 rounds against the default, which can put both long
+builds on one machine. The set's NOTES.md has the placements, and the
+simulator's predictions, which were right in direction but not in level.
+
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):
 
