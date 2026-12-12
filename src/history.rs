@@ -1223,6 +1223,11 @@ mod tests {
             let Ok(text) = fs::read(&path) else {
                 continue;
             };
+            // sets run since the format changed were written as it is now
+            let version: serde_json::Value = serde_json::from_slice(&text).unwrap();
+            if version["version"] != 1 {
+                continue;
+            }
             let old: v1::History = serde_json::from_slice(&text).unwrap();
             let raw: serde_json::Value = serde_json::from_slice(&text).unwrap();
             let (h, report) = v1::migrate(old);

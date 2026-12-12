@@ -426,7 +426,8 @@ mod tests {
     #[test]
     fn gate1_holds() {
         let groups = check_gate1().unwrap();
-        assert_eq!(groups[0].1.n, 1757);
+        // 1,757 when the gate was set; every wide set recorded since adds to it
+        assert!(groups[0].1.n >= 1757, "{}", groups[0].1.n);
         for (g, s, ok) in groups {
             assert!(ok, "gate 1, {}: {s}", g.group);
         }
