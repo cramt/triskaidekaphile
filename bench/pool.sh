@@ -22,6 +22,9 @@
 #   triskaidekaphile-pool-ram   triskaidekaphile-pool, looking for each machine's
 #                   RAM build dir at TRISKAIDEKAPHILE_BENCH_RAM_DIR instead of
 #                   /nix/var/nix/builds-ram (for hosts without nixconf's tmpfs)
+#   triskaidekaphile-pool+K=V,K=V  triskaidekaphile-pool with decision constants
+#                   changed (`--set K=V` each, src/policy.rs), e.g.
+#                   triskaidekaphile-pool+full_speed_per_core=1,hedge_share=off
 #   triskaidekaphile-pool-disk  triskaidekaphile-pool with every build dir on disk
 #                   (TRISKAIDEKAPHILE_RAM_BUILD_DIR=off): the baseline for the
 #                   per-build RAM decision (src/scratch.rs)
@@ -195,6 +198,11 @@ run() {
     nix-pool-full) cmd=(nix build --no-link "${nix_extra[@]}" --builders "$(full_builders)" "$drv^*") ;;
     triskaidekaphile-pool-ram) cmd=(env TRISKAIDEKAPHILE_RAM_BUILD_DIR="$ram_dir" "$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
     triskaidekaphile-pool-disk) cmd=(env TRISKAIDEKAPHILE_RAM_BUILD_DIR=off "$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
+    triskaidekaphile-pool+*)
+      local sets=() kv
+      IFS=, read -ra kv <<<"${variant#triskaidekaphile-pool+}"
+      for x in "${kv[@]}"; do sets+=(--set "$x"); done
+      cmd=("$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${sets[@]}" "${stores[@]}" "$drv") ;;
     *) echo "unknown variant $variant" >&2; exit 2 ;;
   esac
   quiet_machines
