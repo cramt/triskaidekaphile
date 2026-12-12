@@ -5,15 +5,20 @@ use std::io::Write;
 use super::closed::{self, quantile};
 use super::gates::{self, Gate2, ROUND_BOUND, WITHIN_SHARE};
 use super::set::Set;
+use crate::policy::Policy;
 
 pub const USAGE: &str = "\
 usage: triskaidekaphile sim gates [--seeds N] [-v]
-       triskaidekaphile sim SET... [--seeds N] [-v]
+       triskaidekaphile sim SET... [--seeds N] [--set KNOB=VALUE]... [-v]
 
 gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
 real decisions, from the history the rounds before it would have left.
+--set replays every round with one of the decisions' constants changed
+(src/policy.rs): straggler_factor, straggler_min_over (seconds),
+race_margin, idle_race_margin, hedge_share, hedge_margin,
+full_speed_per_core, max_attempts; the margins and hedge_share take off.
 The decisions' own lines go to stderr only with -v.";
 
 /// The decisions print as a real run does; a replay of hundreds of runs
@@ -77,6 +82,33 @@ fn print_rounds(judged: &[closed::Judged]) {
                 .collect::<Vec<_>>(),
         );
     }
+}
+
+/// Every round's seeds together: what a bench set of the same rounds
+/// should land in.
+fn print_pooled(judged: &[closed::Judged]) {
+    let all: Vec<f64> = judged.iter().flat_map(|j| j.sims.iter().copied()).collect();
+    let races: Vec<f64> = judged
+        .iter()
+        .flat_map(|j| j.races.iter().map(|&r| r as f64))
+        .collect();
+    let wasted: Vec<f64> = judged
+        .iter()
+        .flat_map(|j| j.wasted.iter().copied())
+        .collect();
+    let real: Vec<f64> = judged.iter().map(|j| j.real).collect();
+    println!(
+        "  pooled  sim median {:8.1} (p5 {:8.1}, p95 {:8.1}) over {} replays; real median {:.1}; second runs median {}, p95 {}; cpu-seconds of stopped copies median {:.0}, p95 {:.0}",
+        quantile(&all, 0.5),
+        quantile(&all, 0.05),
+        quantile(&all, 0.95),
+        all.len(),
+        quantile(&real, 0.5),
+        quantile(&races, 0.5),
+        quantile(&races, 0.95),
+        quantile(&wasted, 0.5),
+        quantile(&wasted, 0.95),
+    );
 }
 
 fn gates(seeds: u64, verbose: bool) -> Result<bool, String> {
@@ -212,6 +244,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut seeds = 50;
     let mut verbose = false;
     let mut sets = Vec::new();
+    let mut policy = Policy::default();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -222,6 +255,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     .ok_or("--seeds takes a number")?
             }
             "-v" => verbose = true,
+            "--set" => policy.set(it.next().ok_or("--set takes KNOB=VALUE")?)?,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(true);
@@ -232,16 +266,20 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     }
     match sets.first().map(String::as_str) {
         None => Err(USAGE.into()),
+        Some("gates") if policy != Policy::default() => {
+            Err("the gates hold today's policy; --set is for a set's replays".into())
+        }
         Some("gates") => gates(seeds, verbose),
         Some(_) => {
             for name in &sets {
                 let set = Set::load(name)?;
                 let judged = {
                     let _q = Quiet::new(verbose);
-                    closed::judge(&set, seeds)
+                    closed::judge(&set, seeds, policy)
                 };
-                println!("{}", set.name);
+                println!("{}, {} policy", set.name, policy.describe());
                 print_rounds(&judged);
+                print_pooled(&judged);
                 for j in &judged {
                     let n = j.fitted.len().max(1) as f64;
                     let mut placements: std::collections::BTreeMap<String, usize> =

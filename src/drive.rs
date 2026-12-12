@@ -21,6 +21,7 @@ use crate::history::{History, JobKind, Measured, Subject};
 use crate::load::{Lending, Reading};
 use crate::place::{NodeInputs, Placer, Running};
 use crate::plan::{Class, NodeId, Plan, Via};
+use crate::policy::Policy;
 use crate::record::{self, Ending, ExecutorRecord, Log, PlanRecord, What};
 use crate::sched::{Admission, ExecutorId, Health, Outcome, Scheduler, State};
 use crate::scratch::Scratch;
@@ -52,6 +53,8 @@ pub struct Inputs<'a> {
     pub feeding: bool,
     /// What each store holds; the world's staging marks it too.
     pub holdings: &'a Mutex<Holdings>,
+    /// `Policy::default()` but in the simulator.
+    pub policy: Policy,
 }
 
 /// Everything the decisions ask of the outside, and everything they do to it.
@@ -437,41 +440,12 @@ struct Live {
     scratch: Scratch,
 }
 
-/// A build is a straggler once it has run this many times its expected
-/// time on its machine...
-const STRAGGLER_FACTOR: f64 = 2.0;
-
-/// ...and this much longer than expected: short jobs' estimates are rough,
-/// and a race costs a staging.
-const STRAGGLER_MIN_OVER: Duration = Duration::from_secs(30);
-
-/// Another run starts only if it would finish within this share of the
-/// time its best run is expected to still need. A straggler that ran t is
-/// expected to need about t more, a weak guess for a job just past its
-/// estimate: with a margin of 1, the bench's ordinary misestimates (up to
-/// 1.8x) started 19 second runs in one set, and every first run finished
-/// first, typically seconds later.
-const RACE_MARGIN: f64 = 0.5;
-
-/// The job at the head of the critical path, ranked within this share of
-/// the top, is hedged: a second run starts at once on the next-best machine
-/// that has room, if that machine is expected to take at most
-/// `HEDGE_MARGIN` times what the first still needs. The whole run waits on
-/// this job, and its estimate on a machine that never built it can be far
-/// off: ncurses went to luna at 57 s, 63 s and 56 s predicted and took 182,
-/// 128 and 91 s (`three1` r2, `three2` r2, `three4` r2) while saturn, which
-/// took 70-80 s, had room. luna's builds overran their estimates by 3.1x
-/// at the 90th percentile, saturn's by 2.2x.
-const HEDGE_SHARE: f64 = 0.97;
-
-const HEDGE_MARGIN: f64 = 1.5;
-
 /// How much longer a run is expected to take: what its estimate has left,
 /// or, once it is a straggler, as long as it has run. A run past its
 /// estimate but not yet a straggler is about to finish.
-fn remaining(ran: Duration, expected: Duration) -> Duration {
-    if ran.as_secs_f64() >= expected.as_secs_f64() * STRAGGLER_FACTOR
-        && ran >= expected + STRAGGLER_MIN_OVER
+fn remaining(ran: Duration, expected: Duration, policy: &Policy) -> Duration {
+    if ran.as_secs_f64() >= expected.as_secs_f64() * policy.straggler_factor.get()
+        && ran >= expected + policy.straggler_min_over
     {
         ran
     } else {
@@ -488,10 +462,6 @@ const TICK: Duration = Duration::from_secs(5);
 /// feed's batches are the store round trips of a few derivations, so a
 /// shorter tick only spins.
 const FEED_TICK: Duration = Duration::from_millis(50);
-
-/// Attempts at one job before a broken connection counts as its failure:
-/// enough to ride out one lost machine and a stale connection to another.
-const MAX_ATTEMPTS: u32 = 3;
 
 fn job_kind(class: &Class) -> Option<JobKind> {
     match class {
@@ -567,6 +537,7 @@ pub struct Core<'a> {
     quiet: bool,
     nar_cache: Option<String>,
     feeding: bool,
+    policy: Policy,
     sched: Scheduler,
     estimates: Vec<Vec<Estimate>>,
     links: Vec<crate::cost::Seat<'a>>,
@@ -606,6 +577,7 @@ impl<'a> Core<'a> {
             nar_cache,
             feeding,
             holdings,
+            policy,
         } = inputs;
         let caps: Vec<_> = profiles.iter().map(|e| e.cap).collect();
         let mut sched = Scheduler::new(plan, rank, &caps);
@@ -665,6 +637,7 @@ impl<'a> Core<'a> {
             quiet,
             nar_cache,
             feeding,
+            policy,
             sched,
             estimates,
             links,
@@ -700,6 +673,7 @@ impl<'a> Core<'a> {
             quiet,
             nar_cache,
             feeding,
+            policy,
             sched,
             estimates,
             links,
@@ -721,6 +695,7 @@ impl<'a> Core<'a> {
         let (profiles, holdings, quiet): (&[Profile], &Mutex<Holdings>, bool) =
             (profiles, holdings, *quiet);
         let log: &RefCell<Log> = log;
+        let policy: &Policy = policy;
         // what the evaluator handed over since the last round
         if *feeding {
             let from = plan.nodes.len();
@@ -925,11 +900,11 @@ impl<'a> Core<'a> {
                     .filter_map(|l| {
                         let r = sched.runs(node).iter().find(|r| r.on == l.on)?;
                         let expected = r.est.duration.mul_f64(profiles[l.on.ix()].speed * l.crowd);
-                        Some(remaining(now.saturating_sub(l.started), expected))
+                        Some(remaining(now.saturating_sub(l.started), expected, policy))
                     })
                     .min();
                 if let Some(best) = best
-                    && best > STRAGGLER_MIN_OVER
+                    && best > policy.straggler_min_over
                 {
                     raceable.push((node, best));
                 }
@@ -981,6 +956,7 @@ impl<'a> Core<'a> {
             running: std::cell::RefCell::new(ends),
             rank: &rank_of,
             critical: sched.top_rank(),
+            full_speed_per_core: policy.full_speed_per_core,
             now,
             log: !quiet,
             events: Some(log),
@@ -1020,12 +996,14 @@ impl<'a> Core<'a> {
         let top = sched.top_rank();
         for (node, mut best) in raceable {
             let n = plan.node(node);
-            let head = !top.is_zero() && sched.rank(node) >= top.mul_f64(HEDGE_SHARE);
+            let head = policy
+                .hedge
+                .filter(|h| !top.is_zero() && sched.rank(node) >= top.mul_f64(h.share.get()));
             loop {
                 let views = sched.executors().to_vec();
                 let here: Vec<ExecutorId> = sched.runs(node).iter().map(|r| r.on).collect();
                 // one hedge, not one per machine
-                let hedge = head && here.len() == 1;
+                let hedge = head.filter(|_| here.len() == 1);
                 let pick = views
                     .iter()
                     .filter(|v| {
@@ -1037,14 +1015,14 @@ impl<'a> Core<'a> {
                     })
                     .map(|v| (v, placer.terms(node, v)))
                     .filter(|(v, t)| {
-                        let margin = if hedge {
-                            HEDGE_MARGIN
-                        } else if nothing_ready && v.running == 0 {
-                            1.0
-                        } else {
-                            RACE_MARGIN
+                        let margin = match hedge {
+                            Some(h) => Some(h.margin),
+                            None if nothing_ready && v.running == 0 => {
+                                policy.idle_race_margin.or(policy.race_margin)
+                            }
+                            None => policy.race_margin,
                         };
-                        t.fits && t.total() < best.mul_f64(margin)
+                        margin.is_some_and(|m| t.fits && t.total() < best.mul_f64(m.get()))
                     })
                     .min_by_key(|(_, t)| t.total())
                     .map(|(v, t)| (v.id, t));
@@ -1052,7 +1030,7 @@ impl<'a> Core<'a> {
                 eprintln!(
                     "[{:7.1}s] {} {} on {}: its best run needs ~{:.0}s more, here ~{:.0}s",
                     now.as_secs_f64(),
-                    if hedge { "hedge" } else { "race " },
+                    if hedge.is_some() { "hedge" } else { "race " },
                     n.class.name(),
                     profiles[on.ix()].name,
                     best.as_secs_f64(),
@@ -1063,7 +1041,7 @@ impl<'a> Core<'a> {
                     What::Race {
                         node: node.0,
                         on: on.ix(),
-                        hedge,
+                        hedge: hedge.is_some(),
                         best_left: best.as_secs_f64(),
                         here: t.total().as_secs_f64(),
                     },
@@ -1167,7 +1145,11 @@ impl<'a> Core<'a> {
             );
             let ticket = *next_ticket;
             *next_ticket += 1;
-            let crowd = crate::place::crowding(exec, sched.executors()[on.ix()].used.cpu_milli);
+            let crowd = crate::place::crowding(
+                exec,
+                sched.executors()[on.ix()].used.cpu_milli,
+                policy.full_speed_per_core,
+            );
             log.borrow_mut().push(
                 world.now(),
                 What::Start {
@@ -1237,6 +1219,7 @@ impl<'a> Core<'a> {
             history,
             holdings,
             quiet,
+            policy,
             sched,
             estimates,
             links,
@@ -1259,7 +1242,11 @@ impl<'a> Core<'a> {
         let home = ExecutorId::from_ix(0);
         let n = plan.node(d.node);
         let exec = &profiles[d.on.ix()];
-        let crowd_end = crate::place::crowding(exec, sched.executors()[d.on.ix()].used.cpu_milli);
+        let crowd_end = crate::place::crowding(
+            exec,
+            sched.executors()[d.on.ix()].used.cpu_milli,
+            policy.full_speed_per_core,
+        );
         let ended = |e: Ending| What::Ended {
             node: d.node.0,
             on: d.on.ix(),
@@ -1368,7 +1355,7 @@ impl<'a> Core<'a> {
                 );
                 report.lost.push(profiles[e.ix()].name.clone());
             }
-            if attempts[d.node.ix()] < MAX_ATTEMPTS {
+            if attempts[d.node.ix()] < policy.max_attempts {
                 log.borrow_mut().push(
                     d.ended,
                     What::Requeue {
@@ -1381,7 +1368,8 @@ impl<'a> Core<'a> {
                 return;
             }
             d.result = Err(JobError::Failed(format!(
-                "{why} (lost {MAX_ATTEMPTS} times)"
+                "{why} (lost {} times)",
+                policy.max_attempts
             )));
         }
         if failed_in_ram {

@@ -1,6 +1,7 @@
 //! The simulator's checks against the recorded sets
 //! (`docs/research/simulator.md`, "Validation"), as numbers.
 
+use crate::policy::Policy;
 use std::fmt;
 
 use super::closed;
@@ -158,7 +159,7 @@ impl Gate2 {
         let set = Set::load(name)?;
         Ok(Gate2 {
             set: name.to_string(),
-            judged: closed::judge(&set, seeds),
+            judged: closed::judge(&set, seeds, Policy::default()),
             median_bound,
             first: closed::warmup_first_round(&set),
         })
@@ -307,7 +308,7 @@ pub fn gate3(seeds: u64) -> Result<Gate3, String> {
         .makespan;
         makespans.push((name.to_string(), steady_nix_wall(&set), sim, quiet));
         if name.ends_with("full2") || name.ends_with("two1") {
-            let tk: Vec<f64> = closed::judge(&set, seeds)
+            let tk: Vec<f64> = closed::judge(&set, seeds, Policy::default())
                 .iter()
                 .map(closed::Judged::median)
                 .collect();

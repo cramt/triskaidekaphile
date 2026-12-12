@@ -145,6 +145,11 @@ DRV paths
   does to them goes through a `World`, and time comes only from
   `World::now`, so a scripted or simulated world gets the same decisions
   (`docs/research/simulator.md`).
+- `policy.rs`: the decisions' constants (stragglers, race and hedge
+  margins, the crowding knee, attempts), each with the case for its
+  value. A real run keeps the defaults; `triskaidekaphile sim SET --set
+  knob=value` replays a set with one changed, and a knob it does not know
+  is an error.
 - `run.rs`: the real `World`. Admitted jobs run on scoped threads and their
   completions come back on a channel; it probes, surveys and cancels on
   the executors' connections, and copies outputs home.

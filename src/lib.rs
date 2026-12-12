@@ -14,6 +14,7 @@ pub mod load;
 pub mod machines;
 pub mod place;
 pub mod plan;
+pub mod policy;
 pub mod prefetch;
 pub mod record;
 pub mod run;

@@ -75,6 +75,7 @@ fn a_build_that_fails_in_ram_is_built_again_on_disk_and_kept_there() {
             nar_cache: None,
             feeding: false,
             holdings: &holdings,
+            policy: crate::policy::Policy::default(),
         },
         &mut world,
     );

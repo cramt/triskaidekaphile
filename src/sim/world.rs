@@ -12,6 +12,7 @@ use crate::executor::{Answer, Profile};
 use crate::history::History;
 use crate::load::Reading;
 use crate::plan::{Class, Node, NodeId, Plan};
+use crate::policy::Policy;
 use crate::sched::ExecutorId;
 use crate::stage::{Holdings, Staged};
 use crate::store::drv::{Derivation, Outputs};
@@ -143,6 +144,8 @@ pub struct Knobs<'a> {
     pub seed: u64,
     /// Each run's lognormal noise; `Noise::none()` replays the medians.
     pub noise: &'a Noise,
+    /// The decisions' constants (`--set`).
+    pub policy: Policy,
 }
 
 pub struct SimWorld<'a> {
@@ -477,6 +480,18 @@ impl Replay {
             .collect()
     }
 
+    /// The cpu-seconds of the runs stopped because another copy of their
+    /// job finished first: their walls (staging aside) times the cores
+    /// each keeps busy.
+    pub fn wasted(&self, truth: &Truth) -> f64 {
+        self.report
+            .trace
+            .iter()
+            .filter(|t| t.cancelled)
+            .map(|t| (t.end_s - t.start_s - t.stage_s).max(0.0) * truth.par(&t.name))
+            .sum()
+    }
+
     /// Of the winning runs' build seconds, the share from fitted solo
     /// times; and whether the last build to end had a fitted time.
     pub fn fitted(&self) -> (f64, bool) {
@@ -538,6 +553,7 @@ pub fn replay(
             nar_cache: None,
             feeding: false,
             holdings: &holdings,
+            policy: knobs.policy,
         },
         &mut world,
     );

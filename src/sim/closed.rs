@@ -6,6 +6,7 @@
 //! the next reads. The truth for all of them leaves the judged round out.
 
 use crate::history::History;
+use crate::policy::Policy;
 
 use super::set::{Ended, RecordedRun, Round, Set};
 use super::truth::{Noise, Truth, median, noise};
@@ -28,6 +29,9 @@ pub struct Judged {
     pub followed: f64,
     /// Per seed: second runs started (races and hedges).
     pub races: Vec<usize>,
+    /// Per seed: the cpu-seconds runs that lost to another copy of their
+    /// job kept busy before they were stopped.
+    pub wasted: Vec<f64>,
     /// Per seed: where each long build (over half the makespan) won,
     /// by executor.
     pub long_on: Vec<Vec<(String, usize)>>,
@@ -95,21 +99,31 @@ fn seed_of(seed: u64, round: Round) -> u64 {
 
 /// Replays `upto` and the rounds before it, in order, on each round's own
 /// executors; returns `upto`'s replay.
-fn sequence(set: &Set, upto: Round, truth: &Truth, seed: u64, noise: &Noise) -> Replay {
+fn sequence(
+    set: &Set,
+    upto: Round,
+    truth: &Truth,
+    seed: u64,
+    noise: &Noise,
+    policy: Policy,
+) -> Replay {
     let mut history = History::default();
     let mut last = None;
     for r in set.runs.iter().filter(|r| r.round <= upto) {
         let knobs = Knobs {
             seed: seed_of(seed, r.round),
             noise,
+            policy,
         };
         last = Some(replay(&set.dag, &r.profiles, truth, &mut history, knobs));
     }
     last.expect("the judged round")
 }
 
-/// Every round but the warm-up, `seeds` times each.
-pub fn judge(set: &Set, seeds: u64) -> Vec<Judged> {
+/// Every round but the warm-up, `seeds` times each, with `policy` in every
+/// round of each sequence: a bench set of a variant runs it from its
+/// warm-up on, and what the warm-up learns depends on where it put things.
+pub fn judge(set: &Set, seeds: u64, policy: Policy) -> Vec<Judged> {
     let noise = noise(set);
     let siblings = set.siblings();
     set.rounds()
@@ -126,14 +140,16 @@ pub fn judge(set: &Set, seeds: u64) -> Vec<Judged> {
                 fitted: Vec::new(),
                 followed: super::open::follow(set, r, &truth),
                 races: Vec::new(),
+                wasted: Vec::new(),
                 long_on: Vec::new(),
             };
             for seed in 0..seeds {
-                let rep = sequence(set, r.round, &truth, seed, &noise);
+                let rep = sequence(set, r.round, &truth, seed, &noise, policy);
                 j.sims.push(rep.makespan());
                 j.sim_builds.push(rep.builds_on(r.profiles.len()));
                 j.fitted.push(rep.fitted());
                 j.races.push(rep.report.races);
+                j.wasted.push(rep.wasted(&truth));
                 let span = rep.makespan();
                 j.long_on.push(
                     rep.report
@@ -181,6 +197,7 @@ pub fn warmup_first_round(set: &Set) -> Option<FirstRound> {
         Knobs {
             seed: 0,
             noise: &noise,
+            policy: Policy::default(),
         },
     );
     let sim = rep.first_places();
@@ -228,6 +245,7 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
             let knobs = Knobs {
                 seed: seed_of(seed, r.round),
                 noise: &noise,
+                policy: Policy::default(),
             };
             out[i]
                 .1
