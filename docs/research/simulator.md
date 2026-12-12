@@ -1195,7 +1195,7 @@ always runs `Policy::default()`.
 | P2 | `mixed`, luna + Callisto, 3 rounds | one each, no second runs (`full_speed_per_core=1 race_margin=off idle_race_margin=off hedge_share=off`) | 1,520.5 s | 1,321.1-2,084.7 | different machines in nearly every round; 12% under P1 at credit 1, 2.5% over at 1.25 |
 | P3 | `wide`, luna + Callisto, 5 rounds | today's | 223.3 s | 192.8-259.0 | 2 second runs a round, 280 cpu-seconds in losing copies; the sim errs slow (+5.9% on wide-today1's median round), so the lower half of the range |
 | P4 | `wide`, luna + Callisto, 5 rounds | knee 1, no hedge (`full_speed_per_core=1 hedge_share=off`) | 215.7 s | 184.8-251.8 | 3.4% under P3 seed for seed; one set cannot resolve that, only the range |
-| P5 | `mixed`, luna + Callisto, 3 rounds | knee 1, no hedge | 1,655.6 s | 1,313.7-2,182.6 | 4.7% under P1 seed for seed at credit 1, +0.2% at 1.25: the variant no worse anywhere |
+| P5 | `mixed`, luna + Callisto, 3 rounds | knee 1, no hedge | 1,655.6 s | 1,313.7-2,182.6 | 4.7% under P1 seed for seed at credit 1, +0.2% at 1.25; with Callisto lost at 50-75% it is 6-7% over today's (question 3) |
 | P6 | `mixed`, luna + Callisto, 3 rounds | knee 1 (`full_speed_per_core=1`), the all-round pick | 1,670.3 s | 1,393.6-2,222.0 | 3.2% under P1 seed for seed at credit 1, 0.8% at 1.25 |
 | P7 | `wide`, luna + Callisto, 5 rounds | knee 1 | 217.7 s | 187.4-253.3 | 2.1% under P3 seed for seed at credit 1, 0.9% at 1.25 |
 | P8 | `wide`, Callisto switched off at about 50% of each round, not back | today's | 290.4 s | 250.4-345.8 | no job fails; Nix in the same rounds does not finish within 2 hours unless its ssh gets `ServerAliveInterval` |
