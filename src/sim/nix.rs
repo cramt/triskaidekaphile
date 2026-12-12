@@ -82,9 +82,12 @@ impl Pool {
                     speed_factor,
                 })
             };
+        // the bench builds with the machines file's reachable hosts only
+        // (`bench/pool.sh`): wide-today1's lists saturn, which it left out
         let remotes = set
             .nix_machines
             .iter()
+            .filter(|m| profiles.iter().any(|p| p.host == format!("ssh:{}", m.host)))
             .map(|m: &NixMachine| {
                 let max = match variant {
                     Variant::Full => None,
@@ -176,6 +179,45 @@ struct Sim<'a> {
     starts: Vec<(String, On, f64)>,
     secs: f64,
     fitted: f64,
+    down: Option<Down>,
+    /// Counts the noise draws of a rerun apart from the first run's.
+    attempt: u64,
+}
+
+/// A remote that stops answering at `from` and answers again at `until`.
+/// Its builds there end failed `notice` seconds later, and the hook skips
+/// it meanwhile: in Nix it costs a connection attempt that fails and
+/// disables it for that hook (`build-remote.cc`), and the model leaves the
+/// attempt's time out, in Nix's favour.
+#[derive(Debug, Clone, Copy)]
+pub struct Down {
+    pub remote: usize,
+    pub from: f64,
+    pub until: Option<f64>,
+    pub notice: f64,
+}
+
+impl Down {
+    fn away(&self, r: usize, t: f64) -> bool {
+        r == self.remote && t >= self.from && self.until.is_none_or(|u| t < u)
+    }
+}
+
+/// How long Nix's own ssh takes to notice a machine gone mid-build: it
+/// sets no `ServerAliveInterval`, so a connection waiting on a silent peer
+/// ends only when TCP's keepalive gives up (luna: `tcp_keepalive_time`
+/// 7,200 s, then 9 probes 75 s apart).
+pub const TCP_KEEPALIVE_NOTICE: f64 = 7_200.0 + 9.0 * 75.0;
+
+/// How a run with a lost machine ended.
+enum Ended {
+    Finished(NixRun),
+    /// A build failed with its machine; without `--keep-going` `nix build`
+    /// stops there, and what was built before stays built.
+    Failed {
+        at: f64,
+        done: Vec<bool>,
+    },
 }
 
 impl Sim<'_> {
@@ -189,7 +231,9 @@ impl Sim<'_> {
         let mut best: Option<usize> = None;
         for (i, m) in self.pool.remotes.iter().enumerate() {
             let load = f64::from(self.remote_running[i]);
-            if self.remote_running[i] >= m.max_jobs {
+            if self.remote_running[i] >= m.max_jobs
+                || self.down.is_some_and(|d| d.away(i, self.model.now()))
+            {
                 continue;
             }
             let better = match best {
@@ -226,7 +270,7 @@ impl Sim<'_> {
             .truth
             .work(&n.name, host)
             .unwrap_or_else(|| panic!("no recorded time of {} anywhere", n.name));
-        let key = super::world::noise_key(self.seed, &n.name, machine, 1);
+        let key = super::world::noise_key(self.seed, &n.name, machine, self.attempt);
         let work = solo.secs * (self.noise.sigma(&n.name) * super::world::normal(key)).exp();
         if solo.basis == Basis::Fitted {
             self.fitted += work;
@@ -284,6 +328,75 @@ pub fn run(
     seed: u64,
     overhead: f64,
 ) -> NixRun {
+    match run_from(
+        dag,
+        pool,
+        truth,
+        noise,
+        (seed, 1),
+        overhead,
+        &vec![false; dag.len()],
+        None,
+    ) {
+        Ended::Finished(r) => r,
+        Ended::Failed { .. } => unreachable!("no machine goes away"),
+    }
+}
+
+/// `nix build` with `down`'s machine going away, run again by hand at
+/// once if it fails: the makespan of both together. The second run finds
+/// built what the first copied home (every remote build's outputs come
+/// home as it ends), and builds the rest.
+pub fn run_losing(
+    dag: &[DagNode],
+    pool: &Pool,
+    truth: &Truth,
+    noise: &Noise,
+    seed: u64,
+    overhead: f64,
+    down: Down,
+) -> f64 {
+    let first = vec![false; dag.len()];
+    match run_from(
+        dag,
+        pool,
+        truth,
+        noise,
+        (seed, 1),
+        overhead,
+        &first,
+        Some(down),
+    ) {
+        Ended::Finished(r) => r.makespan,
+        Ended::Failed { at, done } => {
+            // still away when the run starts again, or back by then
+            let again = match down.until.map(|u| u - at) {
+                Some(left) if left <= 0.0 => None,
+                until => Some(Down {
+                    from: 0.0,
+                    until,
+                    ..down
+                }),
+            };
+            match run_from(dag, pool, truth, noise, (seed, 2), overhead, &done, again) {
+                Ended::Finished(r) => at + r.makespan,
+                Ended::Failed { .. } => unreachable!("nothing runs there when it goes"),
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_from(
+    dag: &[DagNode],
+    pool: &Pool,
+    truth: &Truth,
+    noise: &Noise,
+    (seed, attempt): (u64, u64),
+    overhead: f64,
+    done: &[bool],
+    down: Option<Down>,
+) -> Ended {
     let depth = depths(dag);
     let machines = std::iter::once(&pool.home)
         .chain(&pool.remotes)
@@ -297,7 +410,22 @@ pub fn run(
         seed,
         overhead,
         model: Model::new(machines),
-        state: dag.iter().map(|n| State::Blocked(n.deps.len())).collect(),
+        state: dag
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                if done[i] {
+                    State::Done
+                } else {
+                    State::Blocked(
+                        n.deps
+                            .iter()
+                            .filter(|d| !dag.iter().zip(done).any(|(m, &x)| x && &m.name == *d))
+                            .count(),
+                    )
+                }
+            })
+            .collect(),
         order: dag
             .iter()
             .zip(&depth)
@@ -309,6 +437,8 @@ pub fn run(
         starts: Vec::new(),
         secs: 0.0,
         fitted: 0.0,
+        down,
+        attempt,
     };
     let dependents: Vec<Vec<usize>> = (0..dag.len())
         .map(|i| {
@@ -317,19 +447,49 @@ pub fn run(
                 .collect()
         })
         .collect();
-    let ready: Vec<usize> = (0..dag.len()).filter(|&i| dag[i].deps.is_empty()).collect();
+    let ready: Vec<usize> = (0..dag.len())
+        .filter(|&i| matches!(sim.state[i], State::Blocked(0)))
+        .collect();
     sim.attempt_all(ready);
     let mut last = 0.0f64;
+    // the machine going, and its builds' connections giving up
+    let mut going = down;
+    let mut fails_at: Option<f64> = None;
     loop {
+        if let Some(d) = going
+            && sim.model.now() >= d.from
+        {
+            going = None;
+            let there: Vec<usize> = (0..dag.len())
+                .filter(|&i| matches!(sim.state[i], State::Running(On::Remote(r)) if r == d.remote))
+                .collect();
+            for &i in &there {
+                sim.model.stop(i as RunId);
+            }
+            if !there.is_empty() {
+                fails_at = Some(d.from + d.notice);
+            }
+        }
+        if let Some(t) = fails_at
+            && sim.model.now() >= t
+        {
+            return Ended::Failed {
+                at: t,
+                done: sim.state.iter().map(|s| matches!(s, State::Done)).collect(),
+            };
+        }
         let postponed = sim.waiting(|s| matches!(s, State::Postponed));
         if postponed.is_empty() {
             sim.poll_from = None;
         }
         let poll_at = sim.poll_from.map_or(f64::INFINITY, |t| t + POLL);
-        if poll_at.is_infinite() && sim.model.next_at().is_none() {
+        let wake = poll_at
+            .min(going.map_or(f64::INFINITY, |d| d.from))
+            .min(fails_at.unwrap_or(f64::INFINITY));
+        if wake.is_infinite() && sim.model.next_at().is_none() {
             break;
         }
-        match sim.model.step(poll_at) {
+        match sim.model.step(wake) {
             Some((t, Event::Built(id))) => {
                 let i = id as usize;
                 last = last.max(t);
@@ -364,15 +524,16 @@ pub fn run(
                 }
             }
             Some((_, Event::Staged(_))) => {}
-            None => {
+            None if sim.model.now() >= poll_at => {
                 // the poll: every postponed build tries again
                 sim.poll_from = Some(sim.model.now());
                 sim.attempt_all(postponed);
             }
+            None => {}
         }
     }
     debug_assert!(sim.state.iter().all(|s| matches!(s, State::Done)));
-    NixRun {
+    Ended::Finished(NixRun {
         makespan: last,
         starts: sim.starts,
         fitted: if sim.secs > 0.0 {
@@ -380,7 +541,7 @@ pub fn run(
         } else {
             0.0
         },
-    }
+    })
 }
 
 /// The first wave: what started before anything ended, by machine host.

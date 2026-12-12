@@ -7,6 +7,7 @@
 
 use crate::history::History;
 use crate::policy::Policy;
+use crate::sched::ExecutorId;
 
 use super::set::{Ended, RecordedRun, Round, Set};
 use super::truth::{Noise, Truth, median, noise};
@@ -116,6 +117,7 @@ fn sequence(
             noise,
             policy,
             world,
+            outage: None,
         };
         last = Some(replay(&set.dag, &r.profiles, truth, &mut history, knobs));
     }
@@ -201,6 +203,7 @@ pub fn warmup_first_round(set: &Set) -> Option<FirstRound> {
             noise: &noise,
             policy: Policy::default(),
             world: Scenario::default(),
+            outage: None,
         },
     );
     let sim = rep.first_places();
@@ -250,6 +253,7 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
                 noise: &noise,
                 policy: Policy::default(),
                 world: Scenario::default(),
+                outage: None,
             };
             out[i]
                 .1
@@ -257,4 +261,167 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
         }
     }
     out
+}
+
+/// A machine going away during each round (question 3): where it goes, at
+/// which shares of the round's own makespan without the loss, and how long
+/// after it answers again, if it does.
+#[derive(Debug, Clone)]
+pub struct Loss {
+    pub on: ExecutorId,
+    pub at: Vec<crate::policy::Share>,
+    pub back_after: Option<f64>,
+}
+
+/// Per round and seed, triskaidekaphile's and Nix's makespans: with no
+/// loss, without the machine from the start, and with it lost at each of
+/// `Loss::at`.
+#[derive(Debug, Clone, Default)]
+pub struct Lost {
+    pub base: Vec<f64>,
+    pub without: Vec<f64>,
+    /// One per share in `Loss::at`.
+    pub lost: Vec<Vec<f64>>,
+    /// Jobs placed again after their connection broke, per share.
+    pub requeued: Vec<Vec<usize>>,
+    /// Finished jobs run again because only the lost machine held their
+    /// outputs, per share.
+    pub reopened: Vec<Vec<usize>>,
+    /// Replays where a job failed for good (lost `max_attempts` times),
+    /// per share.
+    pub failed: Vec<usize>,
+    pub nix_base: Vec<f64>,
+    pub nix_without: Vec<f64>,
+    /// Nix noticing at `nix::TCP_KEEPALIVE_NOTICE`, as its ssh is set up.
+    pub nix_lost: Vec<Vec<f64>>,
+    /// Nix noticing as triskaidekaphile's ssh does (`BREAK_NOTICE`).
+    pub nix_lost_keepalive: Vec<Vec<f64>>,
+}
+
+/// The history the rounds before `upto` leave, in order from empty.
+fn history_before(
+    set: &Set,
+    upto: Round,
+    truth: &Truth,
+    seed: u64,
+    noise: &Noise,
+    policy: Policy,
+) -> History {
+    let mut history = History::default();
+    for r in set.runs.iter().filter(|r| r.round < upto) {
+        let knobs = Knobs {
+            seed: seed_of(seed, r.round),
+            noise,
+            policy,
+            world: Scenario::default(),
+            outage: None,
+        };
+        replay(&set.dag, &r.profiles, truth, &mut history, knobs);
+    }
+    history
+}
+
+pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, String> {
+    use super::nix::{self, Down, Pool, Variant};
+    let noise = noise(set);
+    let siblings = set.siblings();
+    let pool = Pool::of(set, Variant::Full)?;
+    let mut out = Lost {
+        lost: vec![Vec::new(); loss.at.len()],
+        requeued: vec![Vec::new(); loss.at.len()],
+        reopened: vec![Vec::new(); loss.at.len()],
+        failed: vec![0; loss.at.len()],
+        nix_lost: vec![Vec::new(); loss.at.len()],
+        nix_lost_keepalive: vec![Vec::new(); loss.at.len()],
+        ..Lost::default()
+    };
+    for r in set.rounds() {
+        let host = &r
+            .profiles
+            .get(loss.on.ix())
+            .ok_or_else(|| format!("{}: no executor {}", r.round.tag(), loss.on.ix()))?
+            .host;
+        let remote = pool
+            .remotes
+            .iter()
+            .position(|m| &m.host == host)
+            .ok_or_else(|| format!("Nix's machines have no {host}"))?;
+        let mut alone = pool.clone();
+        alone.remotes[remote].max_jobs = 0;
+        let truth = set.truth(Some(r.round), &siblings);
+        for seed in 0..seeds {
+            let history = history_before(set, r.round, &truth, seed, &noise, policy);
+            let knobs = |outage| Knobs {
+                seed: seed_of(seed, r.round),
+                noise: &noise,
+                policy,
+                world: Scenario::default(),
+                outage,
+            };
+            let base = replay(
+                &set.dag,
+                &r.profiles,
+                &truth,
+                &mut history.clone(),
+                knobs(None),
+            )
+            .makespan();
+            out.base.push(base);
+            let others: Vec<_> = r
+                .profiles
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i != loss.on.ix())
+                .map(|(_, p)| p.clone())
+                .collect();
+            out.without.push(
+                replay(&set.dag, &others, &truth, &mut history.clone(), knobs(None)).makespan(),
+            );
+            let nix_base = nix::run(&set.dag, &pool, &truth, &noise, seed, 0.0).makespan;
+            out.nix_base.push(nix_base);
+            out.nix_without
+                .push(nix::run(&set.dag, &alone, &truth, &noise, seed, 0.0).makespan);
+            for (k, share) in loss.at.iter().enumerate() {
+                let from = base * share.get();
+                let outage =
+                    super::world::Outage::new(loss.on, from, loss.back_after.map(|b| from + b))?;
+                let rep = replay(
+                    &set.dag,
+                    &r.profiles,
+                    &truth,
+                    &mut history.clone(),
+                    knobs(Some(outage)),
+                );
+                out.lost[k].push(rep.makespan());
+                out.requeued[k].push(rep.report.requeued);
+                out.failed[k] += usize::from(!rep.report.failed.is_empty());
+                out.reopened[k].push(
+                    rep.report
+                        .events
+                        .iter()
+                        .map(|e| match &e.what {
+                            crate::record::What::Lose { reopened, .. } => reopened.len(),
+                            _ => 0,
+                        })
+                        .sum(),
+                );
+                let from = nix_base * share.get();
+                for (notice, into) in [
+                    (nix::TCP_KEEPALIVE_NOTICE, &mut out.nix_lost[k]),
+                    (super::world::BREAK_NOTICE, &mut out.nix_lost_keepalive[k]),
+                ] {
+                    let down = Down {
+                        remote,
+                        from,
+                        until: loss.back_after.map(|b| from + b),
+                        notice,
+                    };
+                    into.push(nix::run_losing(
+                        &set.dag, &pool, &truth, &noise, seed, 0.0, down,
+                    ));
+                }
+            }
+        }
+    }
+    Ok(out)
 }

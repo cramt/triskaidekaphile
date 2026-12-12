@@ -148,6 +148,48 @@ pub struct Knobs<'a> {
     pub policy: Policy,
     /// The world's: see `Scenario`.
     pub world: Scenario,
+    /// A machine that stops answering during this replay.
+    pub outage: Option<Outage>,
+}
+
+/// How long after a machine goes away a run on it ends lost: the
+/// executors' ssh keeps the connection alive every 10 s and gives up after
+/// 3 unanswered (`worker::SSH_OPTS`).
+pub const BREAK_NOTICE: f64 = 30.0;
+
+/// How long a run started on a machine that is away takes to fail: ssh's
+/// `ConnectTimeout` (`worker::SSH_OPTS`).
+pub const CONNECT_TIMEOUT: f64 = 10.0;
+
+/// A machine other than home that stops answering at `from` (powered off,
+/// or off the network: its runs end lost, and so does any run started there
+/// before the run notices) and answers again at `until`, its store as it
+/// was. Home is not one: without it there is no run.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Outage {
+    on: ExecutorId,
+    from: f64,
+    until: Option<f64>,
+}
+
+impl Outage {
+    pub fn new(on: ExecutorId, from: f64, until: Option<f64>) -> Result<Outage, String> {
+        if on.ix() == 0 {
+            return Err("home cannot go away: the run is there".into());
+        }
+        if !(from >= 0.0 && until.is_none_or(|u| u > from)) {
+            return Err(format!("an outage from {from} s until {until:?} s"));
+        }
+        Ok(Outage { on, from, until })
+    }
+
+    pub fn on(&self) -> ExecutorId {
+        self.on
+    }
+
+    fn away(&self, e: ExecutorId, t: f64) -> bool {
+        e == self.on && t >= self.from && self.until.is_none_or(|u| t < u)
+    }
 }
 
 /// What a replay varies in the world, as `Policy` does in the decisions.
@@ -189,6 +231,16 @@ pub struct SimWorld<'a> {
     copies: BTreeMap<(NodeId, ExecutorId), u64>,
     /// Each winning or losing run's basis and build seconds, by ticket.
     pub bases: BTreeMap<u64, (NodeId, ExecutorId, Basis, f64)>,
+    /// Runs on a machine that went away, and when each ends lost.
+    lost: BTreeMap<u64, f64>,
+    /// Whether the outage has begun: its runs taken off the model.
+    gone: bool,
+    /// What the plan made that each store really holds, which outlives
+    /// the run's own record of it (`Holdings::forget`) when a machine goes
+    /// away and comes back.
+    held: Vec<BTreeSet<StorePath>>,
+    /// Each node's outputs.
+    outs: Vec<BTreeSet<StorePath>>,
 }
 
 /// Whether `e`'s builds can be told from its owner's (`main.rs`'s
@@ -242,11 +294,48 @@ impl<'a> SimWorld<'a> {
             knobs,
             copies: BTreeMap::new(),
             bases: BTreeMap::new(),
+            lost: BTreeMap::new(),
+            gone: false,
+            held: vec![BTreeSet::new(); profiles.len()],
+            outs: plan
+                .nodes
+                .iter()
+                .map(|n| match n.class.drv() {
+                    Some(d) => {
+                        let o = &drvs[d].outputs;
+                        o.names()
+                            .iter()
+                            .filter_map(|x| o.path(x).cloned())
+                            .collect()
+                    }
+                    None => BTreeSet::new(),
+                })
+                .collect(),
         }
     }
 
     fn secs(&self) -> f64 {
         self.model.now()
+    }
+
+    fn away(&self, e: ExecutorId) -> bool {
+        self.knobs.outage.is_some_and(|o| o.away(e, self.secs()))
+    }
+
+    /// The machine goes: what runs there stops, and ends lost once the
+    /// connection gives up.
+    fn go_away(&mut self, o: Outage) {
+        self.gone = true;
+        let there: Vec<u64> = self
+            .going
+            .iter()
+            .filter(|(t, g)| g.on == o.on && !self.lost.contains_key(t))
+            .map(|(&t, _)| t)
+            .collect();
+        for t in there {
+            self.model.stop(t);
+            self.lost.insert(t, o.from + BREAK_NOTICE);
+        }
     }
 
     fn sample(&mut self) {
@@ -305,8 +394,14 @@ impl World for SimWorld<'_> {
         watched(&self.profiles[e.ix()])
     }
 
-    fn answered(&mut self, _: ExecutorId) -> Option<Answer> {
-        None
+    /// Asked only of a machine the run took for away: one that went and
+    /// has come back.
+    fn answered(&mut self, e: ExecutorId) -> Option<Answer> {
+        let o = self.knobs.outage?;
+        (o.on == e && o.until.is_some_and(|u| self.secs() >= u)).then(|| Answer {
+            hello: String::new(),
+            came_back: true,
+        })
     }
 
     fn look_for(&mut self, _: ExecutorId) {}
@@ -315,8 +410,8 @@ impl World for SimWorld<'_> {
         watched(&self.profiles[e.ix()]).then(|| self.readings[e.ix()].clone())
     }
 
-    fn probe(&mut self, _: &[ExecutorId]) -> Vec<ExecutorId> {
-        Vec::new()
+    fn probe(&mut self, up: &[ExecutorId]) -> Vec<ExecutorId> {
+        up.iter().copied().filter(|&e| self.away(e)).collect()
     }
 
     /// The pool sets ran after a warm-up that made everything but the
@@ -324,7 +419,13 @@ impl World for SimWorld<'_> {
     fn survey(&mut self, on: &[ExecutorId], paths: BTreeSet<StorePath>) {
         let mut h = self.holdings.lock().expect("holdings");
         for &e in on {
-            h.mark(e, paths.iter().filter(|p| !self.made.contains(*p)).cloned());
+            h.mark(
+                e,
+                paths
+                    .iter()
+                    .filter(|p| !self.made.contains(*p) || self.held[e.ix()].contains(*p))
+                    .cloned(),
+            );
         }
     }
 
@@ -343,14 +444,19 @@ impl World for SimWorld<'_> {
         let work = solo.secs * (self.knobs.noise.sigma(name) * normal(key)).exp();
         let par = self.truth.par(name);
         let stage = self.truth.stage(name, host);
-        self.holdings
-            .lock()
-            .expect("holdings")
-            .mark(l.on, l.need.iter().cloned());
         let copied = l.need.iter().filter(|p| self.made.contains(*p)).count();
-        self.model.start(l.ticket, l.on.ix(), stage, work, par);
-        self.bases
-            .insert(l.ticket, (l.node, l.on, solo.basis, work));
+        if self.away(l.on) {
+            self.lost.insert(l.ticket, self.secs() + CONNECT_TIMEOUT);
+        } else {
+            self.holdings
+                .lock()
+                .expect("holdings")
+                .mark(l.on, l.need.iter().cloned());
+            self.held[l.on.ix()].extend(l.need.iter().filter(|p| self.made.contains(*p)).cloned());
+            self.model.start(l.ticket, l.on.ix(), stage, work, par);
+            self.bases
+                .insert(l.ticket, (l.node, l.on, solo.basis, work));
+        }
         self.going.insert(
             l.ticket,
             Going {
@@ -372,6 +478,10 @@ impl World for SimWorld<'_> {
     }
 
     fn cancel(&mut self, ticket: u64) {
+        // cut on a machine that went away: it ends lost all the same
+        if self.lost.contains_key(&ticket) {
+            return;
+        }
         if self.model.stop(ticket) {
             let d = self.done(ticket, Err(JobError::Cancelled));
             self.cut.push_back(d);
@@ -379,6 +489,7 @@ impl World for SimWorld<'_> {
     }
 
     fn copy_home(&mut self, outs: BTreeSet<StorePath>, _: Arc<BTreeSet<StorePath>>) {
+        self.held[0].extend(outs.iter().cloned());
         self.holdings
             .lock()
             .expect("holdings")
@@ -417,9 +528,39 @@ impl World for SimWorld<'_> {
             self.going.len()
         );
         loop {
-            let limit = deadline.min(self.next_sample);
+            if let Some((&ticket, _)) = self
+                .lost
+                .iter()
+                .filter(|&(_, &t)| t <= self.secs() + 1e-9)
+                .min_by(|a, b| a.1.total_cmp(b.1).then(a.0.cmp(b.0)))
+            {
+                self.lost.remove(&ticket);
+                let on = &self.profiles[self.going[&ticket].on.ix()].name;
+                let why = format!("{on} stopped answering");
+                return Some(self.done(ticket, Err(JobError::Lost(why))));
+            }
+            if let Some(o) = self.knobs.outage
+                && !self.gone
+                && self.secs() >= o.from - 1e-9
+            {
+                self.go_away(o);
+                continue;
+            }
+            let mut limit = deadline.min(self.next_sample);
+            if let Some(&t) = self.lost.values().min_by(|a, b| a.total_cmp(b)) {
+                limit = limit.min(t);
+            }
+            if let Some(o) = self.knobs.outage
+                && !self.gone
+            {
+                limit = limit.min(o.from);
+            }
             match self.model.step(limit) {
                 Some((_, Event::Built(ticket))) => {
+                    let g = &self.going[&ticket];
+                    let (on, node) = (g.on, g.node);
+                    let outs = self.outs[node.ix()].clone();
+                    self.held[on.ix()].extend(outs);
                     let cpu = self.going[&ticket].cpu;
                     let used = Usage::Daemon(Reported::cpu_only(Duration::from_secs_f64(cpu)));
                     return Some(self.done(ticket, Ok(Ran::Daemon(used))));

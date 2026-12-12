@@ -990,6 +990,74 @@ and hold 4,383.
 A 3% difference is below what one bench set can resolve: wide-today1's
 rounds spread 189-229 s. What one set can check is the range, below.
 
+#### Question 3: a machine lost mid-run
+
+`sim SET --lose E [--back S]` takes executor E away at 25, 50 and 75% of
+each replay's own makespan without the loss, for good or for S seconds,
+with the same seeds as the run without it. In `SimWorld` (`Outage`) the
+runs there stop and end `Lost` 30 s later (`BREAK_NOTICE`: the executors'
+ssh sends a keepalive every 10 s and gives up after 3), a run started there
+before the loss is noticed fails after ssh's 10 s `ConnectTimeout`,
+`probe` reports the machine away, and when it answers again its store
+holds what it built before. The decisions are `drive`'s own: `lose`,
+`reopen`, requeue, `max_attempts`.
+
+Nix (`nix::run_losing`) runs the same machine loss on the same model. A
+build on the lost machine fails once its connection gives up, and
+`nix build`, which the bench runs without `--keep-going`, stops there.
+It is run again at once, by hand. What came home stays built: every
+remote build's outputs are copied home as it ends. While the machine is
+away the hook skips it, and the model leaves out the failed connection
+attempt each new hook makes, which is in Nix's favour. When the
+connection gives up depends on Nix's ssh. luna's `/etc/ssh/ssh_config`
+sets no `ServerAliveInterval`, so a connection waiting on a silent peer
+(powered off, off the tailnet) ends only when TCP keepalive does: 7,200
+s, then 9 probes 75 s apart (`TCP_KEEPALIVE_NOTICE`, 7,875 s). A peer
+whose daemon restarts resets the connection at once, which is closer to
+the 30 s column.
+
+Callisto lost and not back (medians, p5-p95, against the same seeds with
+no loss):
+
+| | tk, wide-today1 | Nix, its ssh | Nix, 30 s keepalive | tk, mixed-1 | Nix, its ssh | Nix, 30 s keepalive |
+|---|---|---|---|---|---|---|
+| no loss | 223.3 (192.8-259.0) | 280.7 | 280.7 | 1,727.5 (1,426.7-2,219.3) | 2,019.7 | 2,019.7 |
+| without Callisto at all | 318.6, +43.5% | 329.5 | 329.5 | 1,949.4, +13.0% | 1,983.7 | 1,983.7 |
+| lost at 25% | 308.9 (274.5-343.0), +38.1% | 8,094.8 | 342.8, +24.2% | 1,918.0 (1,563.0-2,468.3), +10.2% | 10,096.9 | 2,251.9, +10.9% |
+| lost at 50% | 290.4 (250.4-345.8), +29.5% | 8,179.8 | 337.6, +21.5% | 1,965.6 (1,602.0-2,941.7), +16.9% | 10,584.6 | 2,739.6, +34.6% |
+| lost at 75% | 296.1 (231.8-364.1), +31.1% | 8,211.0 | 366.0, +29.9% | 1,966.3 (1,529.8-3,373.1), +21.0% | 11,086.1 | 3,241.1, +56.6% |
+
+- **triskaidekaphile handles it.** No job failed in any replay, with
+  Callisto back or not, under any of the variants. A median 2-6 jobs are requeued on wide-today1 and 0 on
+  mixed-1, and a median 0 finished jobs are reopened (1-3 in some late losses). Losing Callisto at
+  25% costs less than never having it (308.9 against 318.6). The loss
+  costs about the 30 s notice plus the lost runs done again on luna. No
+  bug was found, so nothing was fixed.
+- **Against Nix as it is set up, a loss is the difference between minutes
+  and hours.** Nix's connection to a silent peer outlives the run by about
+  2 hours. With a 30 s keepalive, which is a client setting, Nix loses
+  less than triskaidekaphile on wide-today1 (+22-30% against +30-38%),
+  because Nix's rerun starts from its own slower no-loss run.
+  triskaidekaphile still finishes first: 290-309 s against 338-366 s. On
+  mixed-1 a lost long build is redone from scratch by both, and Nix's
+  rerun also redoes whatever else was running, so it ends 15-39% later
+  than triskaidekaphile.
+- **Callisto coming back** 60 s later helps only when it returns well
+  before the end: lost at 25%, wide-today1 takes 282.7 s instead of
+  308.9. At 300 s it misses every wide round.
+- **On mixed-1 the duplicates are the insurance**, which reverses part of
+  question 1. With no loss, one each with no second runs is 12% faster.
+  With Callisto lost at 50% or 75% it is 15-29% slower than today's
+  (2,268.2 and 2,538.2 against 1,965.6 and 1,966.3), because today's races
+  and hedge have a copy of each long build going on luna when Callisto
+  goes. Averaged over the three loss points, it beats today's only if a
+  machine is lost in fewer than about 40% of runs. Knee 1 alone keeps
+  the duplicates and loses no ground: 1,913.3, 1,998.6 and 2,025.8 on
+  mixed-1 (today's 1,918.0, 1,965.6, 1,966.3), and 308.1, 289.0 and 280.4
+  on wide-today1 (308.9, 290.4, 296.1). With its no-loss gains (wide -2.1%,
+  mixed -3.2% at credit 1; -0.9% and -0.8% at 1.25), it is the variant
+  that is no worse than today's anywhere these replays looked.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -1087,6 +1155,10 @@ always runs `Policy::default()`.
 | P3 | `wide`, luna + Callisto, 5 rounds | today's | 223.3 s | 192.8-259.0 | 2 second runs a round, 280 cpu-seconds in losing copies; the sim errs slow (+5.9% on wide-today1's median round), so the lower half of the range |
 | P4 | `wide`, luna + Callisto, 5 rounds | knee 1, no hedge (`full_speed_per_core=1 hedge_share=off`) | 215.7 s | 184.8-251.8 | 3.4% under P3 seed for seed; one set cannot resolve that, only the range |
 | P5 | `mixed`, luna + Callisto, 3 rounds | knee 1, no hedge | 1,655.6 s | 1,313.7-2,182.6 | 4.7% under P1 seed for seed at credit 1, +0.2% at 1.25: the variant no worse anywhere |
+| P6 | `mixed`, luna + Callisto, 3 rounds | knee 1 (`full_speed_per_core=1`), the all-round pick | 1,670.3 s | 1,393.6-2,222.0 | 3.2% under P1 seed for seed at credit 1, 0.8% at 1.25 |
+| P7 | `wide`, luna + Callisto, 5 rounds | knee 1 | 217.7 s | 187.4-253.3 | 2.1% under P3 seed for seed at credit 1, 0.9% at 1.25 |
+| P8 | `wide`, Callisto switched off at about 50% of each round, not back | today's | 290.4 s | 250.4-345.8 | no job fails; Nix in the same rounds does not finish within 2 hours unless its ssh gets `ServerAliveInterval` |
+| P9 | `mixed`, Callisto switched off at about 50% of each round, not back | today's | 1,965.6 s | 1,602.0-2,941.7 | no job fails; P2's variant takes 2,268.2 (1,766.1-2,644.4) |
 
 ## Risks
 

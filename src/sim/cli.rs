@@ -15,6 +15,9 @@ gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
 real decisions, from the history the rounds before it would have left.
+--lose E [--back S] takes executor E (1 is the first after home) away at
+25, 50 and 75% of each round, for good or for S seconds, and prints
+triskaidekaphile's makespans against no loss and against Nix losing it.
 --json PATH writes each round's replays seed by seed.
 --core-credit X gives the model X cores of processor sharing per physical
 core (1, as fitted, by default), to see whether a policy's gain rests on
@@ -118,6 +121,73 @@ fn write_json(
     });
     std::fs::write(path, serde_json::to_vec_pretty(&v).expect("json"))
         .map_err(|e| format!("{path}: {e}"))
+}
+
+fn spread(xs: &[f64]) -> String {
+    format!(
+        "{:8.1} ({:8.1}-{:8.1})",
+        quantile(xs, 0.5),
+        quantile(xs, 0.05),
+        quantile(xs, 0.95)
+    )
+}
+
+/// The geometric mean of `xs[i] / base[i]`, as a change.
+fn paired(xs: &[f64], base: &[f64]) -> String {
+    let n = xs.len().max(1) as f64;
+    let g = (xs.iter().zip(base).map(|(a, b)| (a / b).ln()).sum::<f64>() / n).exp();
+    format!("{:+6.1}%", 100.0 * (g - 1.0))
+}
+
+fn print_lost(set: &Set, loss: &closed::Loss, l: &closed::Lost, policy: Policy) {
+    let name = &set.runs[0].profiles[loss.on.ix()].name;
+    println!(
+        "{}, {} policy: {name} goes at a share of each round's own makespan, {}; {} replays each",
+        set.name,
+        policy.describe(),
+        match loss.back_after {
+            Some(b) => format!("back {b:.0} s later"),
+            None => "not back".into(),
+        },
+        l.base.len()
+    );
+    println!(
+        "  {:<14} {:>30} {:>8}  {:>30} {:>8}  {:>30} {:>8}",
+        "", "triskaidekaphile", "", "Nix, its ssh", "", "Nix, ssh keepalive 30 s", ""
+    );
+    println!(
+        "  {:<14} {} {:>8}  {} {:>8}",
+        "no loss",
+        spread(&l.base),
+        "",
+        spread(&l.nix_base),
+        paired(&l.nix_base, &l.base),
+    );
+    println!(
+        "  {:<14} {} {}  {} {}",
+        format!("without {}", "it"),
+        spread(&l.without),
+        paired(&l.without, &l.base),
+        spread(&l.nix_without),
+        paired(&l.nix_without, &l.nix_base),
+    );
+    for (k, share) in loss.at.iter().enumerate() {
+        let req: Vec<f64> = l.requeued[k].iter().map(|&x| x as f64).collect();
+        let reo: Vec<f64> = l.reopened[k].iter().map(|&x| x as f64).collect();
+        println!(
+            "  {:<14} {} {}  {} {}  {} {}   requeued {}, reopened {} (medians), a job failed in {}",
+            format!("lost at {:.0}%", 100.0 * share.get()),
+            spread(&l.lost[k]),
+            paired(&l.lost[k], &l.base),
+            spread(&l.nix_lost[k]),
+            paired(&l.nix_lost[k], &l.nix_base),
+            spread(&l.nix_lost_keepalive[k]),
+            paired(&l.nix_lost_keepalive[k], &l.nix_base),
+            quantile(&req, 0.5),
+            quantile(&reo, 0.5),
+            l.failed[k],
+        );
+    }
 }
 
 /// Every round's seeds together: what a bench set of the same rounds
@@ -303,6 +373,8 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut policy = Policy::default();
     let mut world = super::world::Scenario::default();
     let mut json: Option<String> = None;
+    let mut lose: Option<usize> = None;
+    let mut back: Option<f64> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -313,6 +385,22 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     .ok_or("--seeds takes a number")?
             }
             "-v" => verbose = true,
+            "--lose" => {
+                lose = Some(
+                    it.next()
+                        .and_then(|n| n.parse().ok())
+                        .filter(|&n: &usize| n > 0)
+                        .ok_or("--lose takes an executor's index, 1 or more (0 is home)")?,
+                )
+            }
+            "--back" => {
+                back = Some(
+                    it.next()
+                        .and_then(|n| n.parse().ok())
+                        .filter(|&s: &f64| s > 0.0)
+                        .ok_or("--back takes seconds")?,
+                )
+            }
             "--json" => json = Some(it.next().ok_or("--json takes a path")?.clone()),
             "--set" => policy.set(it.next().ok_or("--set takes KNOB=VALUE")?)?,
             "--core-credit" => {
@@ -336,6 +424,26 @@ pub fn main(args: &[String]) -> Result<bool, String> {
             Err("the gates hold today's policy; --set is for a set's replays".into())
         }
         Some("gates") => gates(seeds, verbose, world.core_credit.get()),
+        Some(_) if lose.is_some() || back.is_some() => {
+            let on = lose.ok_or("--back needs --lose")?;
+            for name in &sets {
+                let set = Set::load(name)?;
+                let loss = closed::Loss {
+                    on: crate::sched::ExecutorId::from_ix(on),
+                    at: [0.25, 0.5, 0.75]
+                        .into_iter()
+                        .map(crate::policy::Share::new)
+                        .collect::<Result<_, _>>()?,
+                    back_after: back,
+                };
+                let l = {
+                    let _q = Quiet::new(verbose);
+                    closed::lose(&set, seeds, policy, &loss)?
+                };
+                print_lost(&set, &loss, &l, policy);
+            }
+            Ok(true)
+        }
         Some(_) => {
             for name in &sets {
                 let set = Set::load(name)?;
