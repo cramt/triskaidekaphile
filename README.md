@@ -16,6 +16,8 @@ triskaidekaphile build --store daemon --store ssh-ng://host /nix/store/…-foo.d
 triskaidekaphile build --store daemon --spare ssh-ng://desktop /nix/store/…-foo.drv  # plus what a desktop has idle
 bench/nix-feed.sh -A hello '<nixpkgs>' | triskaidekaphile stream   # build while it evaluates (experimental)
 triskaidekaphile sim 2026-12-11-mixed-1                        # replay a bench set's rounds against modelled machines
+triskaidekaphile sim 2026-12-11-mixed-1 --set hedge_share=off   # the same with one of the decisions' constants changed
+triskaidekaphile sim 2026-12-12-wide-today1 --lose 1          # and with a machine lost mid-run, against Nix losing it
 ```
 
 `stream` takes derivations as the evaluator makes them, one JSON line

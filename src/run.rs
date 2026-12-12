@@ -206,6 +206,7 @@ impl Driver<'_> {
             nar_cache: prefetch.as_ref().map(|p| p.cache.url()),
             feeding: feed.is_some(),
             holdings: &holdings,
+            policy: crate::policy::Policy::default(),
         };
         thread::scope(|s| {
             let (tx, rx) = mpsc::channel();

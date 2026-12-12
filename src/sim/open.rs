@@ -28,7 +28,7 @@ pub fn replay(held: &RecordedRun, truth: &Truth) -> (Vec<Prediction>, f64) {
     let machines = held
         .profiles
         .iter()
-        .map(|p| Machine::new(f64::from(p.physical_cores), 0.0))
+        .map(|p| Machine::new(f64::from(p.physical_cores) * truth.credit, 0.0))
         .collect();
     let mut model = Model::new(machines);
     let mut arrivals: Vec<usize> = (0..held.jobs.len()).collect();
@@ -107,10 +107,10 @@ pub fn replay(held: &RecordedRun, truth: &Truth) -> (Vec<Prediction>, f64) {
 }
 
 /// Every round of `set` held out in turn.
-pub fn leave_one_out(set: &Set) -> Vec<Prediction> {
+pub fn leave_one_out(set: &Set, credit: f64) -> Vec<Prediction> {
     set.runs
         .iter()
-        .flat_map(|held| replay(held, &Truth::fit(set, Some(held.round))).0)
+        .flat_map(|held| replay(held, &Truth::fit_with(set, Some(held.round), credit)).0)
         .collect()
 }
 
@@ -135,7 +135,7 @@ pub fn follow(set: &Set, held: &RecordedRun, truth: &Truth) -> f64 {
     let machines = held
         .profiles
         .iter()
-        .map(|p| Machine::new(f64::from(p.physical_cores), 0.0))
+        .map(|p| Machine::new(f64::from(p.physical_cores) * truth.credit, 0.0))
         .collect();
     let mut model = Model::new(machines);
     let mut sim_end: std::collections::BTreeMap<&str, f64> = std::collections::BTreeMap::new();

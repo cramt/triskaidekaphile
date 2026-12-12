@@ -6,10 +6,12 @@
 //! the next reads. The truth for all of them leaves the judged round out.
 
 use crate::history::History;
+use crate::policy::Policy;
+use crate::sched::ExecutorId;
 
 use super::set::{Ended, RecordedRun, Round, Set};
 use super::truth::{Noise, Truth, median, noise};
-use super::world::{Knobs, Replay, replay};
+use super::world::{Knobs, Replay, Scenario, replay};
 
 /// One recorded round against its replays.
 #[derive(Debug, Clone)]
@@ -28,6 +30,9 @@ pub struct Judged {
     pub followed: f64,
     /// Per seed: second runs started (races and hedges).
     pub races: Vec<usize>,
+    /// Per seed: the cpu-seconds runs that lost to another copy of their
+    /// job kept busy before they were stopped.
+    pub wasted: Vec<f64>,
     /// Per seed: where each long build (over half the makespan) won,
     /// by executor.
     pub long_on: Vec<Vec<(String, usize)>>,
@@ -95,26 +100,39 @@ fn seed_of(seed: u64, round: Round) -> u64 {
 
 /// Replays `upto` and the rounds before it, in order, on each round's own
 /// executors; returns `upto`'s replay.
-fn sequence(set: &Set, upto: Round, truth: &Truth, seed: u64, noise: &Noise) -> Replay {
+fn sequence(
+    set: &Set,
+    upto: Round,
+    truth: &Truth,
+    seed: u64,
+    noise: &Noise,
+    policy: Policy,
+    world: Scenario,
+) -> Replay {
     let mut history = History::default();
     let mut last = None;
     for r in set.runs.iter().filter(|r| r.round <= upto) {
         let knobs = Knobs {
             seed: seed_of(seed, r.round),
             noise,
+            policy,
+            world,
+            outage: None,
         };
         last = Some(replay(&set.dag, &r.profiles, truth, &mut history, knobs));
     }
     last.expect("the judged round")
 }
 
-/// Every round but the warm-up, `seeds` times each.
-pub fn judge(set: &Set, seeds: u64) -> Vec<Judged> {
+/// Every round but the warm-up, `seeds` times each, with `policy` in every
+/// round of each sequence: a bench set of a variant runs it from its
+/// warm-up on, and what the warm-up learns depends on where it put things.
+pub fn judge(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Vec<Judged> {
     let noise = noise(set);
     let siblings = set.siblings();
     set.rounds()
         .map(|r| {
-            let truth = set.truth(Some(r.round), &siblings);
+            let truth = set.truth_with(Some(r.round), &siblings, world.core_credit.get());
             let mut j = Judged {
                 round: r.round,
                 real: r.makespan,
@@ -126,14 +144,16 @@ pub fn judge(set: &Set, seeds: u64) -> Vec<Judged> {
                 fitted: Vec::new(),
                 followed: super::open::follow(set, r, &truth),
                 races: Vec::new(),
+                wasted: Vec::new(),
                 long_on: Vec::new(),
             };
             for seed in 0..seeds {
-                let rep = sequence(set, r.round, &truth, seed, &noise);
+                let rep = sequence(set, r.round, &truth, seed, &noise, policy, world);
                 j.sims.push(rep.makespan());
                 j.sim_builds.push(rep.builds_on(r.profiles.len()));
                 j.fitted.push(rep.fitted());
                 j.races.push(rep.report.races);
+                j.wasted.push(rep.wasted(&truth));
                 let span = rep.makespan();
                 j.long_on.push(
                     rep.report
@@ -181,6 +201,9 @@ pub fn warmup_first_round(set: &Set) -> Option<FirstRound> {
         Knobs {
             seed: 0,
             noise: &noise,
+            policy: Policy::default(),
+            world: Scenario::default(),
+            outage: None,
         },
     );
     let sim = rep.first_places();
@@ -228,6 +251,9 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
             let knobs = Knobs {
                 seed: seed_of(seed, r.round),
                 noise: &noise,
+                policy: Policy::default(),
+                world: Scenario::default(),
+                outage: None,
             };
             out[i]
                 .1
@@ -235,4 +261,223 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
         }
     }
     out
+}
+
+/// A machine going away during each round (question 3): where it goes, at
+/// which shares of the round's own makespan without the loss, and how long
+/// after it answers again, if it does.
+#[derive(Debug, Clone)]
+pub struct Loss {
+    pub on: ExecutorId,
+    pub at: Vec<crate::policy::Share>,
+    pub back_after: Option<f64>,
+}
+
+/// Per round and seed, triskaidekaphile's and Nix's makespans: with no
+/// loss, without the machine from the start, and with it lost at each of
+/// `Loss::at`.
+#[derive(Debug, Clone, Default)]
+pub struct Lost {
+    pub base: Vec<f64>,
+    pub without: Vec<f64>,
+    /// One per share in `Loss::at`.
+    pub lost: Vec<Vec<f64>>,
+    /// Jobs placed again after their connection broke, per share.
+    pub requeued: Vec<Vec<usize>>,
+    /// Finished jobs run again because only the lost machine held their
+    /// outputs, per share.
+    pub reopened: Vec<Vec<usize>>,
+    /// Replays where a job failed for good (lost `max_attempts` times),
+    /// per share.
+    pub failed: Vec<usize>,
+    pub nix_base: Vec<f64>,
+    pub nix_without: Vec<f64>,
+    /// Nix noticing at `nix::TCP_KEEPALIVE_NOTICE`, as its ssh is set up.
+    pub nix_lost: Vec<Vec<f64>>,
+    /// Nix noticing as triskaidekaphile's ssh does (`BREAK_NOTICE`).
+    pub nix_lost_keepalive: Vec<Vec<f64>>,
+}
+
+/// The history the rounds before `upto` leave, in order from empty.
+fn history_before(
+    set: &Set,
+    upto: Round,
+    truth: &Truth,
+    seed: u64,
+    noise: &Noise,
+    policy: Policy,
+) -> History {
+    let mut history = History::default();
+    for r in set.runs.iter().filter(|r| r.round < upto) {
+        let knobs = Knobs {
+            seed: seed_of(seed, r.round),
+            noise,
+            policy,
+            world: Scenario::default(),
+            outage: None,
+        };
+        replay(&set.dag, &r.profiles, truth, &mut history, knobs);
+    }
+    history
+}
+
+pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, String> {
+    use super::nix::{self, Down, Pool, Variant};
+    let noise = noise(set);
+    let siblings = set.siblings();
+    let pool = Pool::of(set, Variant::Full)?;
+    let mut out = Lost {
+        lost: vec![Vec::new(); loss.at.len()],
+        requeued: vec![Vec::new(); loss.at.len()],
+        reopened: vec![Vec::new(); loss.at.len()],
+        failed: vec![0; loss.at.len()],
+        nix_lost: vec![Vec::new(); loss.at.len()],
+        nix_lost_keepalive: vec![Vec::new(); loss.at.len()],
+        ..Lost::default()
+    };
+    for r in set.rounds() {
+        let host = &r
+            .profiles
+            .get(loss.on.ix())
+            .ok_or_else(|| format!("{}: no executor {}", r.round.tag(), loss.on.ix()))?
+            .host;
+        let remote = pool
+            .remotes
+            .iter()
+            .position(|m| &m.host == host)
+            .ok_or_else(|| format!("Nix's machines have no {host}"))?;
+        let mut alone = pool.clone();
+        alone.remotes[remote].max_jobs = 0;
+        let truth = set.truth(Some(r.round), &siblings);
+        for seed in 0..seeds {
+            let history = history_before(set, r.round, &truth, seed, &noise, policy);
+            let knobs = |outage| Knobs {
+                seed: seed_of(seed, r.round),
+                noise: &noise,
+                policy,
+                world: Scenario::default(),
+                outage,
+            };
+            let base = replay(
+                &set.dag,
+                &r.profiles,
+                &truth,
+                &mut history.clone(),
+                knobs(None),
+            )
+            .makespan();
+            out.base.push(base);
+            let others: Vec<_> = r
+                .profiles
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i != loss.on.ix())
+                .map(|(_, p)| p.clone())
+                .collect();
+            out.without.push(
+                replay(&set.dag, &others, &truth, &mut history.clone(), knobs(None)).makespan(),
+            );
+            let nix_base = nix::run(&set.dag, &pool, &truth, &noise, seed, 0.0).makespan;
+            out.nix_base.push(nix_base);
+            out.nix_without
+                .push(nix::run(&set.dag, &alone, &truth, &noise, seed, 0.0).makespan);
+            for (k, share) in loss.at.iter().enumerate() {
+                let from = base * share.get();
+                let outage =
+                    super::world::Outage::new(loss.on, from, loss.back_after.map(|b| from + b))?;
+                let rep = replay(
+                    &set.dag,
+                    &r.profiles,
+                    &truth,
+                    &mut history.clone(),
+                    knobs(Some(outage)),
+                );
+                out.lost[k].push(rep.makespan());
+                out.requeued[k].push(rep.report.requeued);
+                out.failed[k] += usize::from(!rep.report.failed.is_empty());
+                out.reopened[k].push(
+                    rep.report
+                        .events
+                        .iter()
+                        .map(|e| match &e.what {
+                            crate::record::What::Lose { reopened, .. } => reopened.len(),
+                            _ => 0,
+                        })
+                        .sum(),
+                );
+                let from = nix_base * share.get();
+                for (notice, into) in [
+                    (nix::TCP_KEEPALIVE_NOTICE, &mut out.nix_lost[k]),
+                    (super::world::BREAK_NOTICE, &mut out.nix_lost_keepalive[k]),
+                ] {
+                    let down = Down {
+                        remote,
+                        from,
+                        until: loss.back_after.map(|b| from + b),
+                        notice,
+                    };
+                    into.push(nix::run_losing(
+                        &set.dag, &pool, &truth, &noise, seed, 0.0, down,
+                    ));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The cold-build prior's bound (question 5): the warm-up, which starts
+/// from an empty history, replayed from one too, and from a history that
+/// knows every build as well as a prior learned from other packages ever
+/// could: its true solo time and parallelism on home, under its pname, so
+/// the estimates read it as learned elsewhere (`Source::Learned`, doubted
+/// 2x), not as home's own. Per seed, (empty, oracle) makespans.
+pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, String> {
+    use crate::history::{JobKind, Measured};
+    use crate::worker::usage::{Reported, Usage};
+    let w = set
+        .runs
+        .iter()
+        .find(|r| r.round == Round::Warmup)
+        .ok_or_else(|| format!("{}: no warm-up", set.name))?;
+    let truth = set.truth(None, &set.siblings());
+    let noise = noise(set);
+    let home = &w.profiles[0];
+    let (plan, _) = super::world::plan_of(&set.dag);
+    let mut oracle = History::default();
+    for n in &plan.nodes {
+        let name = n.class.name();
+        let Some(solo) = truth.work(name, &home.host) else {
+            continue;
+        };
+        let cpu = std::time::Duration::from_secs_f64(solo.secs * truth.par(name));
+        oracle.record_job(
+            &crate::cost::subject(n, JobKind::Build),
+            &Measured {
+                wall: std::time::Duration::from_secs_f64(solo.secs / home.speed),
+                usage: Usage::Daemon(Reported::cpu_only(cpu)).per_speed(home.speed),
+                scratch: crate::scratch::Scratch::Disk,
+            },
+        );
+    }
+    Ok((0..seeds)
+        .map(|seed| {
+            let knobs = Knobs {
+                seed: seed_of(seed, Round::Warmup),
+                noise: &noise,
+                policy,
+                world: Scenario::default(),
+                outage: None,
+            };
+            let empty = replay(
+                &set.dag,
+                &w.profiles,
+                &truth,
+                &mut History::default(),
+                knobs,
+            );
+            let known = replay(&set.dag, &w.profiles, &truth, &mut oracle.clone(), knobs);
+            (empty.makespan(), known.makespan())
+        })
+        .collect())
 }

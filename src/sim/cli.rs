@@ -5,15 +5,30 @@ use std::io::Write;
 use super::closed::{self, quantile};
 use super::gates::{self, Gate2, ROUND_BOUND, WITHIN_SHARE};
 use super::set::Set;
+use crate::policy::Policy;
 
 pub const USAGE: &str = "\
 usage: triskaidekaphile sim gates [--seeds N] [-v]
-       triskaidekaphile sim SET... [--seeds N] [-v]
+       triskaidekaphile sim SET... [--seeds N] [--set KNOB=VALUE]... [-v]
 
 gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
 real decisions, from the history the rounds before it would have left.
+--lose E [--back S] takes executor E (1 is the first after home) away at
+25, 50 and 75% of each round, for good or for S seconds, and prints
+triskaidekaphile's makespans against no loss and against Nix losing it.
+--cold replays the warm-up from an empty history and from one that knows
+every build's true time, which bounds what a better cold-build prior can
+gain.
+--json PATH writes each round's replays seed by seed.
+--core-credit X gives the model X cores of processor sharing per physical
+core (1, as fitted, by default), to see whether a policy's gain rests on
+the model's own assumption.
+--set replays every round with one of the decisions' constants changed
+(src/policy.rs): straggler_factor, straggler_min_over (seconds),
+race_margin, idle_race_margin, hedge_share, hedge_margin,
+full_speed_per_core, max_attempts; the margins and hedge_share take off.
 The decisions' own lines go to stderr only with -v.";
 
 /// The decisions print as a real run does; a replay of hundreds of runs
@@ -79,10 +94,152 @@ fn print_rounds(judged: &[closed::Judged]) {
     }
 }
 
-fn gates(seeds: u64, verbose: bool) -> Result<bool, String> {
+/// Each round's replays, seed by seed, for comparing variants paired: the
+/// noise is drawn per (seed, job, machine, copy), so the same seed under
+/// two policies differs only where the decisions do.
+fn write_json(
+    path: &str,
+    set: &str,
+    policy: &Policy,
+    world: &super::world::Scenario,
+    judged: &[closed::Judged],
+) -> Result<(), String> {
+    let rounds: Vec<serde_json::Value> = judged
+        .iter()
+        .map(|j| {
+            serde_json::json!({
+                "round": j.round.tag(),
+                "real": j.real,
+                "makespans": j.sims,
+                "second_runs": j.races,
+                "wasted_cpu_s": j.wasted,
+            })
+        })
+        .collect();
+    let v = serde_json::json!({
+        "set": set,
+        "policy": policy.describe(),
+        "core_credit": world.core_credit.get(),
+        "rounds": rounds,
+    });
+    std::fs::write(path, serde_json::to_vec_pretty(&v).expect("json"))
+        .map_err(|e| format!("{path}: {e}"))
+}
+
+fn spread(xs: &[f64]) -> String {
+    format!(
+        "{:8.1} ({:8.1}-{:8.1})",
+        quantile(xs, 0.5),
+        quantile(xs, 0.05),
+        quantile(xs, 0.95)
+    )
+}
+
+/// The geometric mean of `xs[i] / base[i]`, as a change.
+fn paired(xs: &[f64], base: &[f64]) -> String {
+    let n = xs.len().max(1) as f64;
+    let g = (xs.iter().zip(base).map(|(a, b)| (a / b).ln()).sum::<f64>() / n).exp();
+    format!("{:+6.1}%", 100.0 * (g - 1.0))
+}
+
+fn print_lost(set: &Set, loss: &closed::Loss, l: &closed::Lost, policy: Policy) {
+    let name = &set.runs[0].profiles[loss.on.ix()].name;
+    println!(
+        "{}, {} policy: {name} goes at a share of each round's own makespan, {}; {} replays each",
+        set.name,
+        policy.describe(),
+        match loss.back_after {
+            Some(b) => format!("back {b:.0} s later"),
+            None => "not back".into(),
+        },
+        l.base.len()
+    );
+    println!(
+        "  {:<14} {:>30} {:>8}  {:>30} {:>8}  {:>30} {:>8}",
+        "", "triskaidekaphile", "", "Nix, its ssh", "", "Nix, ssh keepalive 30 s", ""
+    );
+    println!(
+        "  {:<14} {} {:>8}  {} {:>8}",
+        "no loss",
+        spread(&l.base),
+        "",
+        spread(&l.nix_base),
+        paired(&l.nix_base, &l.base),
+    );
+    println!(
+        "  {:<14} {} {}  {} {}",
+        format!("without {}", "it"),
+        spread(&l.without),
+        paired(&l.without, &l.base),
+        spread(&l.nix_without),
+        paired(&l.nix_without, &l.nix_base),
+    );
+    for (k, share) in loss.at.iter().enumerate() {
+        let req: Vec<f64> = l.requeued[k].iter().map(|&x| x as f64).collect();
+        let reo: Vec<f64> = l.reopened[k].iter().map(|&x| x as f64).collect();
+        println!(
+            "  {:<14} {} {}  {} {}  {} {}   requeued {}, reopened {} (medians), a job failed in {}",
+            format!("lost at {:.0}%", 100.0 * share.get()),
+            spread(&l.lost[k]),
+            paired(&l.lost[k], &l.base),
+            spread(&l.nix_lost[k]),
+            paired(&l.nix_lost[k], &l.nix_base),
+            spread(&l.nix_lost_keepalive[k]),
+            paired(&l.nix_lost_keepalive[k], &l.nix_base),
+            quantile(&req, 0.5),
+            quantile(&reo, 0.5),
+            l.failed[k],
+        );
+    }
+}
+
+/// Every round's seeds together: what a bench set of the same rounds
+/// should land in.
+fn print_pooled(judged: &[closed::Judged]) {
+    let all: Vec<f64> = judged.iter().flat_map(|j| j.sims.iter().copied()).collect();
+    let races: Vec<f64> = judged
+        .iter()
+        .flat_map(|j| j.races.iter().map(|&r| r as f64))
+        .collect();
+    let wasted: Vec<f64> = judged
+        .iter()
+        .flat_map(|j| j.wasted.iter().copied())
+        .collect();
+    let real: Vec<f64> = judged.iter().map(|j| j.real).collect();
+    // each long build won on a machine of its own
+    let long: Vec<&Vec<(String, usize)>> = judged
+        .iter()
+        .flat_map(|j| &j.long_on)
+        .filter(|l| l.len() > 1)
+        .collect();
+    let split = long
+        .iter()
+        .filter(|l| {
+            let on: std::collections::BTreeSet<usize> = l.iter().map(|x| x.1).collect();
+            on.len() == l.len()
+        })
+        .count();
+    println!(
+        "  pooled  sim median {:8.1} (p5 {:8.1}, p95 {:8.1}) over {} replays; real median {:.1}; second runs median {}, p95 {}; cpu-seconds of stopped copies median {:.0}, p95 {:.0}; long builds each on a machine of its own in {split} of {}",
+        quantile(&all, 0.5),
+        quantile(&all, 0.05),
+        quantile(&all, 0.95),
+        all.len(),
+        quantile(&real, 0.5),
+        quantile(&races, 0.5),
+        quantile(&races, 0.95),
+        quantile(&wasted, 0.5),
+        quantile(&wasted, 0.95),
+        long.len(),
+    );
+}
+
+fn gates(seeds: u64, verbose: bool, credit: f64) -> Result<bool, String> {
     let mut all = true;
-    println!("gate 1: the executor model, placements forced, each round held out");
-    for (g, s, ok) in gates::check_gate1()? {
+    println!(
+        "gate 1: the executor model, placements forced, each round held out, {credit} cores per physical core"
+    );
+    for (g, s, ok) in gates::check_gate1(credit)? {
         all &= ok;
         println!(
             "  {:<32} {s}  (bound median x{:.2}{})  {}",
@@ -91,6 +248,10 @@ fn gates(seeds: u64, verbose: bool) -> Result<bool, String> {
             g.p90.map_or(String::new(), |p| format!(", p90 x{p:.2}")),
             yes(ok)
         );
+    }
+    if credit != 1.0 {
+        // gates 2 and 3 are judged on the model as fitted
+        return Ok(all);
     }
     println!("gate 2: the real decisions, {seeds} seeds a round");
     let (mut within, mut rounds) = (0, 0);
@@ -212,6 +373,12 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut seeds = 50;
     let mut verbose = false;
     let mut sets = Vec::new();
+    let mut policy = Policy::default();
+    let mut world = super::world::Scenario::default();
+    let mut json: Option<String> = None;
+    let mut lose: Option<usize> = None;
+    let mut back: Option<f64> = None;
+    let mut cold = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -222,6 +389,32 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     .ok_or("--seeds takes a number")?
             }
             "-v" => verbose = true,
+            "--lose" => {
+                lose = Some(
+                    it.next()
+                        .and_then(|n| n.parse().ok())
+                        .filter(|&n: &usize| n > 0)
+                        .ok_or("--lose takes an executor's index, 1 or more (0 is home)")?,
+                )
+            }
+            "--back" => {
+                back = Some(
+                    it.next()
+                        .and_then(|n| n.parse().ok())
+                        .filter(|&s: &f64| s > 0.0)
+                        .ok_or("--back takes seconds")?,
+                )
+            }
+            "--cold" => cold = true,
+            "--json" => json = Some(it.next().ok_or("--json takes a path")?.clone()),
+            "--set" => policy.set(it.next().ok_or("--set takes KNOB=VALUE")?)?,
+            "--core-credit" => {
+                world.core_credit = crate::policy::Factor::new(
+                    it.next()
+                        .and_then(|n| n.parse().ok())
+                        .ok_or("--core-credit takes a number")?,
+                )?
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(true);
@@ -232,16 +425,68 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     }
     match sets.first().map(String::as_str) {
         None => Err(USAGE.into()),
-        Some("gates") => gates(seeds, verbose),
+        Some("gates") if policy != Policy::default() => {
+            Err("the gates hold today's policy; --set is for a set's replays".into())
+        }
+        Some("gates") => gates(seeds, verbose, world.core_credit.get()),
+        Some(_) if cold => {
+            for name in &sets {
+                let set = Set::load(name)?;
+                let runs = {
+                    let _q = Quiet::new(verbose);
+                    closed::cold(&set, seeds, policy)?
+                };
+                let empty: Vec<f64> = runs.iter().map(|r| r.0).collect();
+                let known: Vec<f64> = runs.iter().map(|r| r.1).collect();
+                println!(
+                    "{}, {} policy: the warm-up from an empty history {}, from one that knows every build {} {}",
+                    set.name,
+                    policy.describe(),
+                    spread(&empty),
+                    spread(&known),
+                    paired(&known, &empty),
+                );
+            }
+            Ok(true)
+        }
+        Some(_) if lose.is_some() || back.is_some() => {
+            let on = lose.ok_or("--back needs --lose")?;
+            for name in &sets {
+                let set = Set::load(name)?;
+                let loss = closed::Loss {
+                    on: crate::sched::ExecutorId::from_ix(on),
+                    at: [0.25, 0.5, 0.75]
+                        .into_iter()
+                        .map(crate::policy::Share::new)
+                        .collect::<Result<_, _>>()?,
+                    back_after: back,
+                };
+                let l = {
+                    let _q = Quiet::new(verbose);
+                    closed::lose(&set, seeds, policy, &loss)?
+                };
+                print_lost(&set, &loss, &l, policy);
+            }
+            Ok(true)
+        }
         Some(_) => {
             for name in &sets {
                 let set = Set::load(name)?;
                 let judged = {
                     let _q = Quiet::new(verbose);
-                    closed::judge(&set, seeds)
+                    closed::judge(&set, seeds, policy, world)
                 };
-                println!("{}", set.name);
+                println!(
+                    "{}, {} policy, {} model cores per physical core",
+                    set.name,
+                    policy.describe(),
+                    world.core_credit.get()
+                );
                 print_rounds(&judged);
+                print_pooled(&judged);
+                if let Some(path) = &json {
+                    write_json(path, &set.name, &policy, &world, &judged)?;
+                }
                 for j in &judged {
                     let n = j.fitted.len().max(1) as f64;
                     let mut placements: std::collections::BTreeMap<String, usize> =

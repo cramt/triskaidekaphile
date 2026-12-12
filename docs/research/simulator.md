@@ -1,6 +1,6 @@
 # A replay simulator
 
-*2026-12-12, design. Steps 1-6 are in `src/`: "Run record v2" and the "As built" sections say where they differ from it.*
+*2026-12-12, design. Steps 1-7 are in `src/`: "Run record v2" and the "As built" sections say where they differ from it. Step 7's predictions, written before their bench sets ran, are under "Predictions".*
 
 This design runs the real scheduling code against a virtual clock and
 modelled machines, from recorded runs, in seconds. The bench then only has
@@ -859,6 +859,246 @@ from the history each round's predecessors would have left):
   difference. So the 16% is a prediction for step 7's bench set, not a
   validated result.
 
+### As built (step 7): the policy questions
+
+The constants the questions turn on are in `src/policy.rs`, one `Policy`
+that a real run keeps at its defaults and `triskaidekaphile sim SET --set
+knob=value` changes: `straggler_factor`, `straggler_min_over`,
+`race_margin`, `idle_race_margin` (the 1.0 a machine with nothing to do
+gets), `hedge_share`, `hedge_margin`, `full_speed_per_core` (the crowding
+knee) and `max_attempts`. The margins and `hedge_share` take `off`. A knob
+the type does not know, or a share outside (0, 1], is an error. The
+scratch headroom is left out: the model has no build dirs, so no replay
+would see it. A variant runs in every round of the sequence, the warm-up
+included, as a bench set of it would.
+
+`sim` prints every round's seeds pooled, which is what a bench set of the
+same rounds is judged against, with the second runs each replay started,
+the cpu-seconds the copies that lost kept busy (their wall times the job's
+parallelism), and in how many replays each long build won on a machine of
+its own.
+
+`--core-credit X` refits the truth and replays it with X cores of
+processor sharing per physical core. The model is fitted at 1, which is
+also what a crowding knee of 1 charged core per physical core assumes, so
+a policy that wins only at 1 may be winning against the model's own
+assumption. Gate 1 at each credit:
+
+| credit | wide (1,907) | `two1` (147) | `mixed-1` long builds (7) |
+|---|---|---|---|
+| 1 (as fitted) | 1.066x, p90 1.318x | 1.097x, 1.522x | 1.024x |
+| 1.25 | 1.066x, 1.336x | 1.092x, 1.545x | 1.031x |
+| 1.5 | 1.066x, 1.368x: fails | 1.089x, 1.589x | 1.059x |
+
+1 fits best, but 1.25 is not ruled out: the gap is 0.018 at p90. Every
+answer below is given at both.
+
+#### Question 1: mixed-1's two long builds
+
+150 replays a variant (3 rounds, 50 seeds), every round from the history
+its predecessors would have left under that variant:
+
+| variant | `--set` | median | p5-p95 | split | second runs | lost copies' cpu-s | at credit 1.25 |
+|---|---|---|---|---|---|---|---|
+| today's | | 1,727.5 | 1,426.7-2,219.3 | 87 of 148 | 3 | 4,383 | 1,837.6 |
+| no hedge | `hedge_share=off` | 1,716.0 | 1,390.0-2,367.2 | 65 of 145 | 2 | 666 | 1,902.8 |
+| no second runs at all | `race_margin=off idle_race_margin=off hedge_share=off` | 1,954.3 | 1,571.9-2,639.0 | 6 of 150 | 0 | 0 | 1,992.2 |
+| knee 1 | `full_speed_per_core=1` | 1,670.3 | 1,393.6-2,222.0 | 109 of 146 | 3 | 3,290 | 1,820.5 |
+| **one each, no second runs** | `full_speed_per_core=1` and the three above `off` | **1,520.5** | **1,321.1-2,084.7** | 142 of 147 | 0 | 0 | 1,882.8 |
+
+"Split" counts the replays where each long build won on a machine of its
+own.
+
+- **What splits them is the crowding knee, not the hedge.** With no
+  second runs, today's placer puts both on one machine in 144 of 150
+  replays, Callisto in 126.
+  Each is charged 1.8-2.8 cores, the pair 4.6, under Callisto's 6 at 1.5 a
+  core, so the second sees no crowding there, and luna's estimate is
+  another machine's record, doubted at 1.5x. Today's split (87 of 148)
+  comes from races and hedges started after the fact. With a knee of 1
+  (4 cores), the pair crowds Callisto and the second goes to luna: 142 of
+  147. A knee of 1.25 does not split them (14 of 149).
+- **The hedge buys nothing here.** Turning it off moves the median by
+  -0.7% at credit 1 and +3.5% at 1.25. It cuts the lost copies'
+  cpu-seconds from 4,383 to 666. With the knee at 1, second runs cost: the
+  same knee with them is 1,670.3, without them 1,520.5.
+- **One each, no second runs, is 12% faster at credit 1 and 2.5% slower
+  at 1.25.** So the answer rests on how much a core's second thread adds
+  when two big builds share a machine. mixed-1 can't say: its long builds
+  overlapped on the same machine in every recorded round, warm-up included.
+  A bench set of this variant is the measurement.
+- **Fitted times.** With r1 held out, 28-39% of the build seconds are
+  fitted (rhystic-tracker on luna, timed only by r1's hedge copy), 5-10%
+  for r2 and r3. The build that ended last had a fitted time in 1 of 450
+  replays. The truth is from code older than today's: its parallelism on
+  Callisto is luna's cgroup median, as nothing measured it there, and both
+  long builds always had company, so their solo times come from the model's
+  contention correction, not from a run alone.
+- **Today's policy is predicted 16% faster than mixed-1 ran** (1,727.5
+  against 2,051.5). The recorded rounds ran code from before `70666d4`, and
+  gate 2 fails on mixed-1 by the same 16%. The first prediction below is
+  that today's code, unchanged, runs a fresh mixed set in that range.
+
+#### Question 2: race and hedge thresholds
+
+Each variant replays the same seeds as today's policy, and the noise is
+drawn per (seed, job, machine, copy), so a seed under two policies differs
+only where their decisions do. "Paired" is the geometric mean of
+variant/today over the 250 (wide-today1: 5 rounds) or 150 (mixed-1)
+replays, with a bootstrap 95% interval. Its median spread is about 1%,
+where the unpaired medians' p5-p95 is 30%. `sim SET --json PATH` writes
+the per-seed makespans this is computed from.
+
+| variant | wide-today1, credit 1 | credit 1.25 | mixed-1, credit 1 | credit 1.25 |
+|---|---|---|---|---|
+| today's (median s) | 223.3 | 212.0 | 1,727.5 | 1,837.6 |
+| no second runs at all | +3.2% [1.3, 5.2] | -1.2% [-2.6, 0.2] | +11.9% [9.1, 15.0] | +9.8% [6.9, 13.1] |
+| no races (hedge kept) | -0.4% [-1.5, 0.7] | -1.4% [-2.4, -0.6] | -0.6% [-2.5, 1.4] | +0.4% [-1.1, 2.0] |
+| no hedge (races kept) | +0.8% [-0.7, 2.3] | +0.2% [-1.0, 1.5] | +0.1% [-2.2, 2.5] | +3.2% [1.2, 5.6] |
+| `race_margin=1` | +6.9% [5.6, 8.3] | +9.1% [7.8, 10.5] | +0.9% [-1.0, 2.8] | -0.1% [-1.6, 1.4] |
+| `hedge_share=0.8` | +6.8% [5.6, 8.1] | +5.2% [4.2, 6.2] | -0.3% [-1.9, 1.3] | -0.3% [-1.8, 1.3] |
+| `hedge_margin=2` | +1.4% [0.4, 2.4] | | -0.2% [-2.0, 1.7] | |
+| `straggler_factor=1.5`, `=3`; `straggler_min_over=10`, `=60` | -0.3 to +1.0% | | -1.0 to +0.4% | |
+| knee 1 | -2.1% [-3.2, -0.9] | -0.9% [-1.9, 0.1] | -3.2% [-5.5, -0.8] | -0.8% [-3.2, 1.7] |
+| **knee 1, no hedge** | **-3.4% [-4.6, -2.2]** | **-2.9% [-4.0, -1.7]** | **-4.7% [-7.0, -2.2]** | **+0.2% [-2.2, 2.9]** |
+| knee 1, no second runs | -4.5% [-5.7, -3.1] | -1.9% [-3.1, -0.7] | -11.0% [-13.4, -8.2] | +3.4% [0.8, 6.2] |
+
+`idle_race_margin=off` changes nothing on either set (0.0%): no machine was
+ever idle with nothing ready while a build ran long enough to race. With
+today's policy, wide-today1's replays start a median 2 second runs and
+their losing copies hold 280 cpu-seconds (198 at 1.25). mixed-1's start 3
+and hold 4,383.
+
+- **More duplicates cost.** Loosening either threshold (`race_margin=1`,
+  `hedge_share=0.8`) starts 5 second runs a round on wide-today1 instead
+  of 2 and costs 5-9% at both credits. On mixed-1 it is neutral. Today's
+  thresholds are not too tight.
+- **Straggler races pay nothing.** Turning them off moves both sets by
+  -1.4% to +0.4%, and wide-today1 saves 244 of its 280 wasted
+  cpu-seconds. The straggler constants (factor, minimum) move nothing
+  beyond 1%.
+- **Taken together, the duplicates pay on mixed-1** (10-12% at either
+  credit) because they undo the placer packing both long builds on one
+  machine (question 1). The hedge is the part that does it at credit 1.25
+  (3.2%). On wide-today1 they are worth -1% to +3%.
+- **With a knee of 1, the placement does the duplicates' work.** Knee 1
+  with no hedge is the one variant better on both sets at credit 1 and no
+  worse at 1.25, and it is 3% better on wide-today1 at both. Knee 1 with
+  no second runs at all is better still at credit 1 (-4.5%, -11.0%), but
+  worse on mixed-1 at 1.25 (+3.4%).
+
+A 3% difference is below what one bench set can resolve: wide-today1's
+rounds spread 189-229 s. What one set can check is the range, below.
+
+#### Question 3: a machine lost mid-run
+
+`sim SET --lose E [--back S]` takes executor E away at 25, 50 and 75% of
+each replay's own makespan without the loss, for good or for S seconds,
+with the same seeds as the run without it. In `SimWorld` (`Outage`) the
+runs there stop and end `Lost` 30 s later (`BREAK_NOTICE`: the executors'
+ssh sends a keepalive every 10 s and gives up after 3), a run started there
+before the loss is noticed fails after ssh's 10 s `ConnectTimeout`,
+`probe` reports the machine away, and when it answers again its store
+holds what it built before. The decisions are `drive`'s own: `lose`,
+`reopen`, requeue, `max_attempts`.
+
+Nix (`nix::run_losing`) runs the same machine loss on the same model. A
+build on the lost machine fails once its connection gives up, and
+`nix build`, which the bench runs without `--keep-going`, stops there.
+It is run again at once, by hand. What came home stays built: every
+remote build's outputs are copied home as it ends. While the machine is
+away the hook skips it, and the model leaves out the failed connection
+attempt each new hook makes, which is in Nix's favour. When the
+connection gives up depends on Nix's ssh. luna's `/etc/ssh/ssh_config`
+sets no `ServerAliveInterval`, so a connection waiting on a silent peer
+(powered off, off the tailnet) ends only when TCP keepalive does: 7,200
+s, then 9 probes 75 s apart (`TCP_KEEPALIVE_NOTICE`, 7,875 s). A peer
+whose daemon restarts resets the connection at once, which is closer to
+the 30 s column.
+
+Callisto lost and not back (medians, p5-p95, against the same seeds with
+no loss):
+
+| | tk, wide-today1 | Nix, its ssh | Nix, 30 s keepalive | tk, mixed-1 | Nix, its ssh | Nix, 30 s keepalive |
+|---|---|---|---|---|---|---|
+| no loss | 223.3 (192.8-259.0) | 280.7 | 280.7 | 1,727.5 (1,426.7-2,219.3) | 2,019.7 | 2,019.7 |
+| without Callisto at all | 318.6, +43.5% | 329.5 | 329.5 | 1,949.4, +13.0% | 1,983.7 | 1,983.7 |
+| lost at 25% | 308.9 (274.5-343.0), +38.1% | 8,094.8 | 342.8, +24.2% | 1,918.0 (1,563.0-2,468.3), +10.2% | 10,096.9 | 2,251.9, +10.9% |
+| lost at 50% | 290.4 (250.4-345.8), +29.5% | 8,179.8 | 337.6, +21.5% | 1,965.6 (1,602.0-2,941.7), +16.9% | 10,584.6 | 2,739.6, +34.6% |
+| lost at 75% | 296.1 (231.8-364.1), +31.1% | 8,211.0 | 366.0, +29.9% | 1,966.3 (1,529.8-3,373.1), +21.0% | 11,086.1 | 3,241.1, +56.6% |
+
+- **triskaidekaphile handles it.** No job failed in any replay, with
+  Callisto back or not, under any of the variants. A median 2-6 jobs are requeued on wide-today1 and 0 on
+  mixed-1, and a median 0 finished jobs are reopened (1-3 in some late losses). Losing Callisto at
+  25% costs less than never having it (308.9 against 318.6). The loss
+  costs about the 30 s notice plus the lost runs done again on luna. No
+  bug was found, so nothing was fixed.
+- **Against Nix as it is set up, a loss is the difference between minutes
+  and hours.** Nix's connection to a silent peer outlives the run by about
+  2 hours. With a 30 s keepalive, which is a client setting, Nix loses
+  less than triskaidekaphile on wide-today1 (+22-30% against +30-38%),
+  because Nix's rerun starts from its own slower no-loss run.
+  triskaidekaphile still finishes first: 290-309 s against 338-366 s. On
+  mixed-1 a lost long build is redone from scratch by both, and Nix's
+  rerun also redoes whatever else was running, so it ends 15-39% later
+  than triskaidekaphile.
+- **Callisto coming back** 60 s later helps only when it returns well
+  before the end: lost at 25%, wide-today1 takes 282.7 s instead of
+  308.9. At 300 s it misses every wide round.
+- **On mixed-1 the duplicates are the insurance**, which reverses part of
+  question 1. With no loss, one each with no second runs is 12% faster.
+  With Callisto lost at 50% or 75% it is 15-29% slower than today's
+  (2,268.2 and 2,538.2 against 1,965.6 and 1,966.3), because today's races
+  and hedge have a copy of each long build going on luna when Callisto
+  goes. Averaged over the three loss points, it beats today's only if a
+  machine is lost in fewer than about 40% of runs. Knee 1 alone keeps
+  the duplicates and loses no ground: 1,913.3, 1,998.6 and 2,025.8 on
+  mixed-1 (today's 1,918.0, 1,965.6, 1,966.3), and 308.1, 289.0 and 280.4
+  on wide-today1 (308.9, 290.4, 296.1). With its no-loss gains (wide -2.1%,
+  mixed -3.2% at credit 1; -0.9% and -0.8% at 1.25), it is the variant
+  that is no worse than today's anywhere these replays looked.
+
+#### The cold-build prior
+
+A build history has never seen costs `History::typical_build`: the median
+over every package built for 10 s or more. In mixed-1's history that is
+272.8 s at speed 1, which is about 510 s on luna at its probed 0.535. The
+idea was to fall back by role across packages first, so that a new
+package's `-vendor` step costs what other packages' vendor steps did.
+
+It was not built, because nothing could learn it or be judged by it:
+
+- No history holds a role record. Roles were first keyed today
+  (`ec6912e`), and luna's own history (310 records) and every bench
+  history have 0 `:role:` keys.
+- No run record has a role step to learn one from. Across the 504 builds
+  in luna's 59 run records and every bench record, no build is a vendor,
+  `-env`, `-deps` or similar step: the bench caches them, and the deploys
+  build none.
+- No replayable plan has a role node. `bench/sim/dags/` holds only the
+  salted top-level packages, so a role fallback would change no decision
+  in any replay. That is a certainty, not a measurement.
+
+What the sim can bound is the best any cold prior could do.
+`sim SET --cold` replays the warm-up, the one round that starts from an
+empty history, from an empty history and from one that knows every build's
+true solo time and parallelism on home (under its pname, so read as learned
+elsewhere and doubted 2x), 50 seeds each:
+
+| set | empty history | knows every build | paired | with knee 1 |
+|---|---|---|---|---|
+| wide-today1 | 227.3 (208.6-256.2) | 212.8 (193.9-238.6) | -7.1% | -8.8% |
+| `two1` | 196.8 (186.3-214.0) | 193.2 (177.5-210.4) | -2.0% | |
+| `full2` | 106.9 (102.1-111.9) | 102.2 (95.2-107.4) | -4.9% | |
+| mixed-1 | 1,860.1 (1,625.6-2,210.0) | 2,035.3 (1,744.7-2,483.5) | +11.5% | -2.3% |
+
+A perfect prior is worth 2-9% on a cold wide run, and a cross-package
+median is much less than perfect. On mixed-1 it costs 11.5%. Knowing the
+long builds' 2,000 s, today's knee packs both on Callisto (question 1),
+while the blind run takes them for 60 s builds, calls them stragglers at
+149 s and starts copies of both on luna. With knee 1 it gains 2.3%. Until
+role steps are recorded, a better cold prior is not where the time is.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -939,6 +1179,28 @@ be useful.
    percentile for that variant.
 8. **Disk model** (phase 2), with `precompile-disk-sweep` as its gate: the
    250 / 1,000 / unlimited ordering, 154.0 / 169.4 / 155.0 s.
+
+## Predictions
+
+Written before any bench set ran them. A prediction holds if the set's
+median round falls within the sim's 5th to 95th percentile (step 7's
+check). Each is the pooled replays of the set it names: every round, 50
+seeds, credit 1. A variant other than today's needs a way to set the
+policy on the real binary, which step 7 left out on purpose: `build`
+always runs `Policy::default()`.
+
+| # | set | variant | sim median | p5-p95 | also predicted |
+|---|---|---|---|---|---|
+| P1 | `mixed`, luna + Callisto, 3 rounds | today's | 1,727.5 s | 1,426.7-2,219.3 | the long builds win on different machines in about 60% of rounds |
+| P2 | `mixed`, luna + Callisto, 3 rounds | one each, no second runs (`full_speed_per_core=1 race_margin=off idle_race_margin=off hedge_share=off`) | 1,520.5 s | 1,321.1-2,084.7 | different machines in nearly every round; 12% under P1 at credit 1, 2.5% over at 1.25 |
+| P3 | `wide`, luna + Callisto, 5 rounds | today's | 223.3 s | 192.8-259.0 | 2 second runs a round, 280 cpu-seconds in losing copies; the sim errs slow (+5.9% on wide-today1's median round), so the lower half of the range |
+| P4 | `wide`, luna + Callisto, 5 rounds | knee 1, no hedge (`full_speed_per_core=1 hedge_share=off`) | 215.7 s | 184.8-251.8 | 3.4% under P3 seed for seed; one set cannot resolve that, only the range |
+| P5 | `mixed`, luna + Callisto, 3 rounds | knee 1, no hedge | 1,655.6 s | 1,313.7-2,182.6 | 4.7% under P1 seed for seed at credit 1, +0.2% at 1.25; with Callisto lost at 50-75% it is 6-7% over today's (question 3) |
+| P6 | `mixed`, luna + Callisto, 3 rounds | knee 1 (`full_speed_per_core=1`), the all-round pick | 1,670.3 s | 1,393.6-2,222.0 | 3.2% under P1 seed for seed at credit 1, 0.8% at 1.25 |
+| P7 | `wide`, luna + Callisto, 5 rounds | knee 1 | 217.7 s | 187.4-253.3 | 2.1% under P3 seed for seed at credit 1, 0.9% at 1.25 |
+| P8 | `wide`, Callisto switched off at about 50% of each round, not back | today's | 290.4 s | 250.4-345.8 | no job fails; Nix in the same rounds does not finish within 2 hours unless its ssh gets `ServerAliveInterval` |
+| P9 | `mixed`, Callisto switched off at about 50% of each round, not back | today's | 1,965.6 s | 1,602.0-2,941.7 | no job fails; P2's variant takes 2,268.2 (1,766.1-2,644.4) |
+| P10 | the warm-up of P3's set (empty history) | today's | 227.3 s | 208.6-256.2 | a perfect cold prior would take 212.8 |
 
 ## Risks
 

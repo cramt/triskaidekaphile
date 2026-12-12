@@ -400,6 +400,7 @@ fn run_scenario(sc: &Scenario) -> serde_json::Value {
             nar_cache: None,
             feeding,
             holdings: &holdings,
+            policy: crate::policy::Policy::default(),
         },
         &mut world,
     );

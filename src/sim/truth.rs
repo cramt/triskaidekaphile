@@ -71,6 +71,9 @@ pub struct Truth {
     pub cores: BTreeMap<String, f64>,
     /// σ of the per-run lognormal noise.
     pub sigma: f64,
+    /// Cores of processor sharing per physical core, in the fit and in the
+    /// model that replays it (`Scenario::core_credit`).
+    pub credit: f64,
 }
 
 pub fn median(xs: &[f64]) -> f64 {
@@ -106,8 +109,9 @@ fn parallelism(runs: &[&RecordedRun]) -> BTreeMap<String, f64> {
     xs.into_iter().map(|(k, v)| (k, median(&v))).collect()
 }
 
-/// Contention a recorded build saw: `max(1, L / P)` over its life.
-pub fn crowding(run: &RecordedRun, j: &Job, par: &BTreeMap<String, f64>) -> f64 {
+/// Contention a recorded build saw: `max(1, L / P)` over its life, `P`
+/// its machine's physical cores times `credit`.
+pub fn crowding(run: &RecordedRun, j: &Job, par: &BTreeMap<String, f64>, credit: f64) -> f64 {
     let (s0, s1) = (j.start + j.stage, j.end);
     let w = s1 - s0;
     let p = &run.profiles[j.on];
@@ -119,7 +123,7 @@ pub fn crowding(run: &RecordedRun, j: &Job, par: &BTreeMap<String, f64>) -> f64 
             overlap(s0, s1, k.start + k.stage, k.end) / w * par.get(&k.name).copied().unwrap_or(1.0)
         })
         .sum();
-    (load / f64::from(p.physical_cores.max(1))).max(1.0)
+    (load / (f64::from(p.physical_cores.max(1)) * credit)).max(1.0)
 }
 
 /// The builds a fit learns from and a check predicts: finished, not
@@ -131,6 +135,13 @@ pub fn timed(j: &Job) -> bool {
 impl Truth {
     /// From every run of `set` but `leave_out`.
     pub fn fit(set: &Set, leave_out: Option<Round>) -> Truth {
+        Truth::fit_with(set, leave_out, 1.0)
+    }
+
+    /// The same, with `credit` cores of sharing per physical core: a
+    /// recorded time crowded at 6 parallelism on 4 cores is less crowded
+    /// at a credit of 1.5, so its solo time is longer.
+    pub fn fit_with(set: &Set, leave_out: Option<Round>, credit: f64) -> Truth {
         let all: Vec<&RecordedRun> = set.runs.iter().collect();
         let par = parallelism(&all);
         let train: Vec<&RecordedRun> = set
@@ -140,6 +151,7 @@ impl Truth {
             .collect();
         let mut t = Truth {
             par,
+            credit,
             ..Truth::default()
         };
         for r in &set.runs {
@@ -165,7 +177,7 @@ impl Truth {
                         .push(j.built().max(0.0));
                 }
                 if timed(j) {
-                    let solo = j.built() / crowding(r, j, &t.par);
+                    let solo = j.built() / crowding(r, j, &t.par, credit);
                     t.solo.entry((j.name.clone(), host)).or_default().push(solo);
                 }
             }
@@ -348,10 +360,11 @@ pub fn noise(set: &Set) -> Noise {
                 basis: Basis::Recorded(_),
             }) = t.solo(&j.name, host)
             {
-                by_job
-                    .entry(j.name.clone())
-                    .or_default()
-                    .push((secs * crowding(held, j, &t.par) / j.built()).ln().abs());
+                by_job.entry(j.name.clone()).or_default().push(
+                    (secs * crowding(held, j, &t.par, 1.0) / j.built())
+                        .ln()
+                        .abs(),
+                );
             }
         }
     }

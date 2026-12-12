@@ -1,0 +1,353 @@
+//! The decision constants a run can be told to use in place of its own:
+//! the simulator asks policy questions with them (`triskaidekaphile sim SET
+//! --set hedge_share=0.5`, docs/research/simulator.md, step 7), and a real
+//! run keeps `Policy::default()`, which is what each constant's comment
+//! argues for.
+//!
+//! A knob is named by `Knob`, so a misspelt one is a parse error and not a
+//! setting that silently changes nothing.
+
+use std::fmt;
+use std::str::FromStr;
+use std::time::Duration;
+
+/// A share of something, in (0, 1].
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Share(f64);
+
+impl Share {
+    pub fn new(x: f64) -> Result<Share, String> {
+        if x > 0.0 && x <= 1.0 {
+            Ok(Share(x))
+        } else {
+            Err(format!("{x} is not a share in (0, 1]"))
+        }
+    }
+
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+/// A finite multiplier above zero.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Factor(f64);
+
+impl Factor {
+    pub fn new(x: f64) -> Result<Factor, String> {
+        if x > 0.0 && x.is_finite() {
+            Ok(Factor(x))
+        } else {
+            Err(format!("{x} is not a factor above 0"))
+        }
+    }
+
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+/// Hedging the head of the critical path: see `Policy::hedge`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hedge {
+    /// Jobs ranked within this share of the top rank are its head.
+    pub share: Share,
+    /// A second run starts only where it is expected to take at most this
+    /// many times what the first still needs.
+    pub margin: Factor,
+}
+
+/// Every decision constant a run reads from here.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Policy {
+    /// A build is a straggler once it has run this many times its expected
+    /// time on its machine...
+    pub straggler_factor: Factor,
+    /// ...and this much longer than expected: short jobs' estimates are
+    /// rough, and a race costs a staging.
+    pub straggler_min_over: Duration,
+    /// Another run starts only if it would finish within this share of the
+    /// time its best run is expected to still need. A straggler that ran t
+    /// is expected to need about t more, a weak guess for a job just past
+    /// its estimate: with a margin of 1, the bench's ordinary misestimates
+    /// (up to 1.8x) started 19 second runs in one set, and every first run
+    /// finished first, typically seconds later. `None`: no races, bar the
+    /// idle ones below.
+    pub race_margin: Option<Factor>,
+    /// The same for a machine with nothing running while nothing is ready:
+    /// its time is free, and the run measures how the build fares there.
+    /// `None`: an idle machine races like any other.
+    pub idle_race_margin: Option<Factor>,
+    /// The job at the head of the critical path is hedged: a second run
+    /// starts at once on the next-best machine that has room. The whole run
+    /// waits on this job, and its estimate on a machine that never built it
+    /// can be far off: ncurses went to luna at 57 s, 63 s and 56 s predicted
+    /// and took 182, 128 and 91 s (`three1` r2, `three2` r2, `three4` r2)
+    /// while saturn, which took 70-80 s, had room. luna's builds overran
+    /// their estimates by 3.1x at the 90th percentile, saturn's by 2.2x.
+    /// `None`: no hedges.
+    pub hedge: Option<Hedge>,
+    /// How much charged cpu a physical core takes before its builds slow
+    /// down (`place::crowding`). Charges are average parallelism, and
+    /// builds' serial phases leave room in each other's, and a core's
+    /// second thread does add some.
+    ///
+    /// Fitted by predicting one round's build time from another's, same
+    /// build and machine, over the bench traces (builds of 30 s or more:
+    /// luna 1,845 pairs, Callisto 913, saturn 1,227). Crowding from
+    /// physical cores was off by 1.248x, 1.188x and 1.109x on average; from
+    /// 1.5 per core 1.235x, 1.178x and 1.097x, better on each machine
+    /// (paired bootstrap over packages, 95%: luna 0.3-1.8%, Callisto
+    /// 0.03-1.8%, saturn 0.0-2.0%). Threads (2 per core) were no better
+    /// than 1.5 on luna and saturn and worse on Callisto. On builds of
+    /// 120 s or more, physical cores fitted worst on both machines with
+    /// such builds. The charges then were low on ssh hosts (one core for a
+    /// build whose cpu was not measured), which pulls the fit towards
+    /// crowding early, so 1.5 is the cautious end.
+    pub full_speed_per_core: Factor,
+    /// Attempts at one job before a broken connection counts as its
+    /// failure: enough to ride out one lost machine and a stale connection
+    /// to another.
+    pub max_attempts: u32,
+}
+
+impl Default for Policy {
+    fn default() -> Policy {
+        Policy {
+            straggler_factor: Factor(2.0),
+            straggler_min_over: Duration::from_secs(30),
+            race_margin: Some(Factor(0.5)),
+            idle_race_margin: Some(Factor(1.0)),
+            hedge: Some(Hedge {
+                share: Share(0.97),
+                margin: Factor(1.5),
+            }),
+            full_speed_per_core: Factor(1.5),
+            max_attempts: 3,
+        }
+    }
+}
+
+/// A constant of `Policy`, by the name `--set` takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Knob {
+    StragglerFactor,
+    StragglerMinOver,
+    RaceMargin,
+    IdleRaceMargin,
+    HedgeShare,
+    HedgeMargin,
+    FullSpeedPerCore,
+    MaxAttempts,
+}
+
+impl Knob {
+    pub const ALL: [Knob; 8] = [
+        Knob::StragglerFactor,
+        Knob::StragglerMinOver,
+        Knob::RaceMargin,
+        Knob::IdleRaceMargin,
+        Knob::HedgeShare,
+        Knob::HedgeMargin,
+        Knob::FullSpeedPerCore,
+        Knob::MaxAttempts,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Knob::StragglerFactor => "straggler_factor",
+            Knob::StragglerMinOver => "straggler_min_over",
+            Knob::RaceMargin => "race_margin",
+            Knob::IdleRaceMargin => "idle_race_margin",
+            Knob::HedgeShare => "hedge_share",
+            Knob::HedgeMargin => "hedge_margin",
+            Knob::FullSpeedPerCore => "full_speed_per_core",
+            Knob::MaxAttempts => "max_attempts",
+        }
+    }
+}
+
+impl fmt::Display for Knob {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl FromStr for Knob {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Knob, String> {
+        Knob::ALL
+            .into_iter()
+            .find(|k| k.name() == s)
+            .ok_or_else(|| {
+                format!(
+                    "no knob {s}; there are {}",
+                    Knob::ALL.map(Knob::name).join(", ")
+                )
+            })
+    }
+}
+
+fn number(v: &str) -> Result<f64, String> {
+    v.parse::<f64>().map_err(|_| format!("{v} is not a number"))
+}
+
+/// `off`, or a factor.
+fn maybe(v: &str) -> Result<Option<Factor>, String> {
+    match v {
+        "off" => Ok(None),
+        v => Factor::new(number(v)?).map(Some),
+    }
+}
+
+impl Policy {
+    /// Applies one `knob=value`.
+    pub fn set(&mut self, setting: &str) -> Result<(), String> {
+        let (k, v) = setting
+            .split_once('=')
+            .ok_or_else(|| format!("{setting}: a setting is knob=value"))?;
+        let knob: Knob = k.trim().parse()?;
+        let v = v.trim();
+        let err = |e: String| format!("{knob}: {e}");
+        match knob {
+            Knob::StragglerFactor => {
+                let f = Factor::new(number(v).map_err(err)?).map_err(err)?;
+                if f.get() < 1.0 {
+                    return Err(err(format!("{v} would call a build on time a straggler")));
+                }
+                self.straggler_factor = f;
+            }
+            Knob::StragglerMinOver => {
+                let s = number(v).map_err(err)?;
+                self.straggler_min_over = Duration::try_from_secs_f64(s)
+                    .map_err(|_| err(format!("{v} is not a number of seconds")))?;
+            }
+            Knob::RaceMargin => self.race_margin = maybe(v).map_err(err)?,
+            Knob::IdleRaceMargin => self.idle_race_margin = maybe(v).map_err(err)?,
+            Knob::HedgeShare => {
+                self.hedge = match v {
+                    "off" => None,
+                    v => Some(Hedge {
+                        share: Share::new(number(v).map_err(err)?).map_err(err)?,
+                        margin: self
+                            .hedge
+                            .map_or(Policy::default_hedge().margin, |h| h.margin),
+                    }),
+                }
+            }
+            Knob::HedgeMargin => {
+                let margin = Factor::new(number(v).map_err(err)?).map_err(err)?;
+                match &mut self.hedge {
+                    Some(h) => h.margin = margin,
+                    None => return Err(err("hedging is off (hedge_share=off)".into())),
+                }
+            }
+            Knob::FullSpeedPerCore => {
+                self.full_speed_per_core = Factor::new(number(v).map_err(err)?).map_err(err)?
+            }
+            Knob::MaxAttempts => {
+                self.max_attempts = v
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|&n| n >= 1)
+                    .ok_or_else(|| err(format!("{v} is not a count of 1 or more")))?
+            }
+        }
+        Ok(())
+    }
+
+    fn default_hedge() -> Hedge {
+        Policy::default().hedge.expect("hedging is on by default")
+    }
+
+    /// Today's policy with `settings` applied in order.
+    pub fn with<'s>(settings: impl IntoIterator<Item = &'s str>) -> Result<Policy, String> {
+        let mut p = Policy::default();
+        for s in settings {
+            p.set(s)?;
+        }
+        Ok(p)
+    }
+
+    /// What differs from the default, as `--set` would write it.
+    pub fn describe(&self) -> String {
+        let d = Policy::default();
+        let f = |x: Option<Factor>| x.map_or("off".to_string(), |x| x.get().to_string());
+        let mut out = Vec::new();
+        if self.straggler_factor != d.straggler_factor {
+            out.push(format!("straggler_factor={}", self.straggler_factor.get()));
+        }
+        if self.straggler_min_over != d.straggler_min_over {
+            out.push(format!(
+                "straggler_min_over={}",
+                self.straggler_min_over.as_secs_f64()
+            ));
+        }
+        if self.race_margin != d.race_margin {
+            out.push(format!("race_margin={}", f(self.race_margin)));
+        }
+        if self.idle_race_margin != d.idle_race_margin {
+            out.push(format!("idle_race_margin={}", f(self.idle_race_margin)));
+        }
+        if self.hedge.map(|h| h.share) != d.hedge.map(|h| h.share) {
+            out.push(format!(
+                "hedge_share={}",
+                self.hedge
+                    .map_or("off".to_string(), |h| h.share.get().to_string())
+            ));
+        }
+        if let Some(h) = self.hedge
+            && h.margin != Policy::default_hedge().margin
+        {
+            out.push(format!("hedge_margin={}", h.margin.get()));
+        }
+        if self.full_speed_per_core != d.full_speed_per_core {
+            out.push(format!(
+                "full_speed_per_core={}",
+                self.full_speed_per_core.get()
+            ));
+        }
+        if self.max_attempts != d.max_attempts {
+            out.push(format!("max_attempts={}", self.max_attempts));
+        }
+        if out.is_empty() {
+            "today's".into()
+        } else {
+            out.join(" ")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_knob_is_an_error() {
+        let e = Policy::with(["hedge_shares=0.5"]).unwrap_err();
+        assert!(e.contains("no knob hedge_shares"), "{e}");
+        assert!(Policy::with(["hedge_share"]).is_err());
+    }
+
+    #[test]
+    fn values_out_of_range_are_errors() {
+        assert!(Policy::with(["hedge_share=1.2"]).is_err());
+        assert!(Policy::with(["hedge_share=0"]).is_err());
+        assert!(Policy::with(["race_margin=-1"]).is_err());
+        assert!(Policy::with(["straggler_factor=0.5"]).is_err());
+        assert!(Policy::with(["max_attempts=0"]).is_err());
+        assert!(Policy::with(["full_speed_per_core=nan"]).is_err());
+    }
+
+    #[test]
+    fn settings_apply_in_order() {
+        let p = Policy::with(["hedge_share=off", "race_margin=off"]).unwrap();
+        assert_eq!((p.hedge, p.race_margin), (None, None));
+        assert!(Policy::with(["hedge_share=off", "hedge_margin=2"]).is_err());
+        let p = Policy::with(["hedge_share=off", "hedge_share=0.9"]).unwrap();
+        assert_eq!(p.hedge.unwrap().margin, Factor(1.5));
+        assert_eq!(p.describe(), "hedge_share=0.9");
+        assert_eq!(Policy::default().describe(), "today's");
+    }
+}

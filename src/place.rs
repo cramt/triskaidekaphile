@@ -24,6 +24,7 @@ use crate::cost::{Estimate, Resources};
 use crate::executor::Profile;
 use crate::history::History;
 use crate::plan::{Class, NodeId, Plan};
+use crate::policy::Factor;
 use crate::sched::{ExecutorId, ExecutorView, Health, Placement};
 use crate::stage::Holdings;
 use crate::store::path::StorePath;
@@ -72,7 +73,8 @@ pub fn shrink_to_room(mut est: Estimate, free: Resources) -> Estimate {
 }
 
 /// How much slower each build on `e` runs with `used_cpu_milli` charged
-/// there: 1 up to `FULL_SPEED_PER_CORE` per physical core, then in
+/// there: 1 up to `full_speed_per_core` charged cores per physical core
+/// (`Policy::full_speed_per_core`), then in
 /// proportion, since cpu is shared by time. Admission overcommits cpu
 /// (`load::CPU_OVERCOMMIT`), which keeps cores busy through builds' serial
 /// phases, but a build placed into that overcommit does not get its
@@ -84,28 +86,12 @@ pub fn shrink_to_room(mut est: Estimate, free: Resources) -> Estimate {
 /// Counting threads read saturn's times with 19 builds on its 8 cores as
 /// hardly crowded, so they were compared against luna's quiet ones as if
 /// saturn were slow (three2 r2), and crowding moved to physical cores.
-pub fn crowding(e: &Profile, used_cpu_milli: u32) -> f64 {
+pub fn crowding(e: &Profile, used_cpu_milli: u32, full_speed_per_core: Factor) -> f64 {
     let threads = f64::from(e.cap.cpu_milli.max(1000));
-    let full_speed = (f64::from(e.physical_cores.max(1) * 1000) * FULL_SPEED_PER_CORE).min(threads);
+    let full_speed =
+        (f64::from(e.physical_cores.max(1) * 1000) * full_speed_per_core.get()).min(threads);
     (f64::from(used_cpu_milli) / full_speed).max(1.0)
 }
-
-/// How much charged cpu a physical core takes before its builds slow down.
-/// Charges are average parallelism, and builds' serial phases leave room
-/// in each other's, and a core's second thread does add some.
-///
-/// Fitted by predicting one round's build time from another's, same build
-/// and machine, over the bench traces (builds of 30 s or more: luna 1,845
-/// pairs, Callisto 913, saturn 1,227). Crowding from physical cores was off
-/// by 1.248x, 1.188x and 1.109x on average; from 1.5 per core 1.235x,
-/// 1.178x and 1.097x, better on each machine (paired bootstrap over
-/// packages, 95%: luna 0.3-1.8%, Callisto 0.03-1.8%, saturn 0.0-2.0%).
-/// Threads (2 per core) were no better than 1.5 on luna and saturn and
-/// worse on Callisto. On builds of 120 s or more, physical cores fitted
-/// worst on both machines with such builds. The charges then were low on
-/// ssh hosts (one core for a build whose cpu was not measured), which
-/// pulls the fit towards crowding early, so 1.5 is the cautious end.
-const FULL_SPEED_PER_CORE: f64 = 1.5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Terms {
@@ -202,6 +188,8 @@ pub struct Placer<'a> {
     /// has to go at the least, in speed-1.0 seconds. Zero: unknown, and no
     /// job has slack or counts as critical.
     pub critical: Duration,
+    /// `Policy::full_speed_per_core`.
+    pub full_speed_per_core: Factor,
     pub now: Duration,
     pub log: bool,
     /// Where each placement that runs is logged, with its terms.
@@ -270,7 +258,8 @@ impl Placer<'_> {
         let speed = e.speed;
         // once it can start: with what runs there then, or now
         let used = view.used.cpu_milli.min(view.cap.cpu_milli);
-        let (before, after) = (crowding(e, used), crowding(e, used + uses_cpu));
+        let knee = self.full_speed_per_core;
+        let (before, after) = (crowding(e, used, knee), crowding(e, used + uses_cpu, knee));
         let run = est.duration.mul_f64(speed * after);
         // ranks are speed-1.0 seconds; what is left of the critical path
         // runs, at best, on the fastest machine
@@ -468,6 +457,7 @@ mod tests {
     use super::*;
     use crate::cost::{Lane, Source};
     use crate::plan::Node;
+    use crate::policy::Policy;
     use crate::sched::ExecutorView;
     use crate::store::path::DrvPath;
 
@@ -578,6 +568,7 @@ mod tests {
             running: RefCell::new(running),
             rank: &|_| Duration::ZERO,
             critical: Duration::ZERO,
+            full_speed_per_core: Policy::default().full_speed_per_core,
             now: Duration::ZERO,
             log: false,
             events: None,
@@ -588,14 +579,15 @@ mod tests {
     fn a_core_and_its_second_thread_take_one_and_a_half_cores_of_charge() {
         // luna and Callisto: 8 threads on 4 cores. mixed-1's two long
         // builds, cockatrice (3.92) and rhystic-tracker (1.96), together
+        let knee = Policy::default().full_speed_per_core;
         let mut e = executors().remove(0);
         e.physical_cores = 4;
-        assert_eq!(crowding(&e, 5880), 1.0);
-        assert!((crowding(&e, 8000) - 8.0 / 6.0).abs() < 1e-9);
+        assert_eq!(crowding(&e, 5880, knee), 1.0);
+        assert!((crowding(&e, 8000, knee) - 8.0 / 6.0).abs() < 1e-9);
         // a machine whose topology is not known counts its threads
         e.physical_cores = 8;
-        assert_eq!(crowding(&e, 8000), 1.0);
-        assert_eq!(crowding(&e, 12000), 1.5);
+        assert_eq!(crowding(&e, 8000, knee), 1.0);
+        assert_eq!(crowding(&e, 12000, knee), 1.5);
     }
 
     #[test]

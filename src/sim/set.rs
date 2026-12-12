@@ -576,10 +576,21 @@ impl Set {
     /// The truth for replaying this set with `leave_out` held out: fitted
     /// on its other rounds, borrowing what only its siblings timed.
     pub fn truth(&self, leave_out: Option<Round>, siblings: &[Set]) -> super::truth::Truth {
-        let mut t = super::truth::Truth::fit(self, leave_out);
+        self.truth_with(leave_out, siblings, 1.0)
+    }
+
+    /// `truth` with `credit` cores of sharing per physical core
+    /// (`Truth::fit_with`).
+    pub fn truth_with(
+        &self,
+        leave_out: Option<Round>,
+        siblings: &[Set],
+        credit: f64,
+    ) -> super::truth::Truth {
+        let mut t = super::truth::Truth::fit_with(self, leave_out, credit);
         let others: Vec<super::truth::Truth> = siblings
             .iter()
-            .map(|s| super::truth::Truth::fit(s, None))
+            .map(|s| super::truth::Truth::fit_with(s, None, credit))
             .collect();
         t.borrow(&others);
         t
