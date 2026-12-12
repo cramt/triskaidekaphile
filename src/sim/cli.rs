@@ -23,6 +23,9 @@ triskaidekaphile's makespans against no loss and against Nix losing it.
 every build's true time, which bounds what a better cold-build prior can
 gain.
 --json PATH writes each round's replays seed by seed.
+--every-start replays from every round that saved its history, whichever
+policy ran it, not only today's policy's rounds: more starting points for
+comparing variants paired, none of them a judge of the variant.
 --core-credit X gives the model X cores of processor sharing per physical
 core (1, as fitted, by default), to see whether a policy's gain rests on
 the model's own assumption.
@@ -78,8 +81,9 @@ fn yes(ok: bool) -> &'static str {
 fn print_rounds(judged: &[closed::Judged]) {
     for j in judged {
         println!(
-            "  {:>6} real {:8.1}  sim median {:8.1} (p5 {:8.1}, p95 {:8.1})  {:+6.1}%  its own schedule {:+6.1}%  builds real {:?} sim {:?}",
+            "  {:>6}{} real {:8.1}  sim median {:8.1} (p5 {:8.1}, p95 {:8.1})  {:+6.1}%  its own schedule {:+6.1}%  builds real {:?} sim {:?}",
             j.round.tag(),
+            if j.variant.is_empty() { " " } else { "+" },
             j.real,
             j.median(),
             quantile(&j.sims, 0.05),
@@ -110,6 +114,7 @@ fn write_json(
         .map(|j| {
             serde_json::json!({
                 "round": j.round.tag(),
+                "variant": j.variant,
                 "real": j.real,
                 "makespans": j.sims,
                 "second_runs": j.races,
@@ -413,6 +418,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut lose: Option<usize> = None;
     let mut back: Option<f64> = None;
     let mut cold = false;
+    let mut starts = closed::Starts::Today;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -423,6 +429,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     .ok_or("--seeds takes a number")?
             }
             "-v" => verbose = true,
+            "--every-start" => starts = closed::Starts::EverySaved,
             "--lose" => {
                 lose = Some(
                     it.next()
@@ -497,7 +504,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                 };
                 let l = {
                     let _q = Quiet::new(verbose);
-                    closed::lose(&set, seeds, policy, &loss)?
+                    closed::lose(&set, starts, seeds, policy, &loss)?
                 };
                 print_lost(&set, &loss, &l, policy);
             }
@@ -508,7 +515,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                 let set = Set::load(name)?;
                 let judged = {
                     let _q = Quiet::new(verbose);
-                    closed::judge(&set, seeds, policy, world)
+                    closed::judge_from(&set, starts, seeds, policy, world)
                 };
                 println!(
                     "{}, {} policy, {} model cores per physical core",
@@ -555,8 +562,18 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                         println!("         long builds won on: {placements:?}");
                     }
                 }
-                if policy == Policy::default() {
+                if policy == Policy::default() && starts == closed::Starts::Today {
                     print_first_rounds(&set, verbose);
+                }
+                let own = {
+                    let _q = Quiet::new(verbose);
+                    closed::judge_own(&set, seeds, policy, world)
+                };
+                if !own.is_empty() {
+                    println!(
+                        "  the rounds the bench ran with this policy, each from its own saved history:"
+                    );
+                    print_rounds(&own);
                 }
             }
             Ok(true)

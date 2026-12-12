@@ -78,6 +78,9 @@ impl Job {
 #[derive(Debug, Clone)]
 pub struct RecordedRun {
     pub round: Round,
+    /// The bench's variant, as its file names it after
+    /// `triskaidekaphile-pool` (`+KNOB=V,…`); empty for the set's main one.
+    pub variant: String,
     /// The decisions' constants it ran with: a version 2 record says, and
     /// anything older ran the default.
     pub policy: Policy,
@@ -671,6 +674,7 @@ impl Set {
                 .flatten();
             let run = RecordedRun {
                 round,
+                variant: variant.to_string(),
                 policy,
                 profiles,
                 jobs,

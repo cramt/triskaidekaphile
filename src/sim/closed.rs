@@ -18,6 +18,8 @@ use super::world::{Knobs, Replay, Scenario, replay};
 #[derive(Debug, Clone)]
 pub struct Judged {
     pub round: Round,
+    /// Its bench variant (`RecordedRun::variant`).
+    pub variant: String,
     pub real: f64,
     /// One makespan per seed.
     pub sims: Vec<f64>,
@@ -133,13 +135,71 @@ fn sequence(
 /// round of each sequence: a bench set of a variant runs it from its
 /// warm-up on, and what the warm-up learns depends on where it put things.
 pub fn judge(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Vec<Judged> {
+    judge_these(set, set.rounds(), seeds, policy, world)
+}
+
+/// Which recorded rounds a set's replays start from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Starts {
+    /// Today's policy's rounds: what gate 2 judges.
+    #[default]
+    Today,
+    /// Every round that saved its history, whatever policy it ran: a set
+    /// that ran two variants has twice the starting points for comparing
+    /// policies paired. A round is then not a judge of the policy replayed
+    /// from it, so its `real` is only what that round took.
+    EverySaved,
+}
+
+impl Starts {
+    pub fn of(self, set: &Set) -> Vec<&RecordedRun> {
+        match self {
+            Starts::Today => set.rounds().collect(),
+            Starts::EverySaved => set
+                .all_runs()
+                .filter(|r| r.round != Round::Warmup && r.start.is_some())
+                .collect(),
+        }
+    }
+}
+
+/// `judge` from `starts`.
+pub fn judge_from(
+    set: &Set,
+    starts: Starts,
+    seeds: u64,
+    policy: Policy,
+    world: Scenario,
+) -> Vec<Judged> {
+    judge_these(set, starts.of(set).into_iter(), seeds, policy, world)
+}
+
+/// The set's rounds that really ran with `policy` other than today's
+/// (`Set::others`), each replayed with it from its own saved history: what
+/// gate 2 checks of today's policy, checked of a variant the bench ran.
+pub fn judge_own(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Vec<Judged> {
+    let own = set
+        .others
+        .iter()
+        .filter(|r| r.round != Round::Warmup && r.policy == policy);
+    judge_these(set, own, seeds, policy, world)
+}
+
+fn judge_these<'s>(
+    set: &'s Set,
+    rounds: impl Iterator<Item = &'s RecordedRun>,
+    seeds: u64,
+    policy: Policy,
+    world: Scenario,
+) -> Vec<Judged> {
     let noise = noise(set);
     let siblings = set.siblings();
-    set.rounds()
+    rounds
         .map(|r| {
             let truth = set.truth_with(Some(r.round), &siblings, world.core_credit.get());
             let mut j = Judged {
                 round: r.round,
+                variant: r.variant.clone(),
                 real: r.makespan,
                 sims: Vec::new(),
                 real_builds: real_builds(r),
@@ -403,7 +463,13 @@ fn history_before<'s>(
     (history, None)
 }
 
-pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, String> {
+pub fn lose(
+    set: &Set,
+    starts: Starts,
+    seeds: u64,
+    policy: Policy,
+    loss: &Loss,
+) -> Result<Lost, String> {
     use super::nix::{self, Down, Pool, Variant};
     let noise = noise(set);
     let siblings = set.siblings();
@@ -417,7 +483,7 @@ pub fn lose(set: &Set, seeds: u64, policy: Policy, loss: &Loss) -> Result<Lost, 
         nix_lost_keepalive: vec![Vec::new(); loss.at.len()],
         ..Lost::default()
     };
-    for r in set.rounds() {
+    for r in starts.of(set) {
         let host = &r
             .profiles
             .get(loss.on.ix())

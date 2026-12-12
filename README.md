@@ -91,7 +91,10 @@ builds on one machine. The set's NOTES.md has the placements, and the
 simulator's predictions, which were right in direction but not in level.
 Replayed from each round's saved history, the simulator lands within
 2.1-4.1% of every round, and its first admissions match the records
-decision for decision.
+decision for decision. From the same history the variant is never more
+than 0.7% ahead. Its rounds won because each started from a different
+history, so the default knee stays at 1.5 (docs/research/simulator.md,
+question 4).
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):

@@ -1169,6 +1169,78 @@ while the blind run takes them for 60 s builds, calls them stragglers at
 149 s and starts copies of both on luna. With knee 1 it gains 2.3%. Until
 role steps are recorded, a better cold prior is not where the time is.
 
+#### Question 4: the crowding knee, from saved histories
+
+In `mixed2`, `full_speed_per_core=1` with no races or hedges won 3 of 3
+rounds against today's policy (1,010.2 s mean against 1,085.7). The bench
+did not separate the knee from the duplicates. Question 3 says dropping
+the duplicates costs 15-29% when a machine goes at 50-75%. So the
+candidate is knee 1 with races and hedges kept.
+
+The sim now reproduces both of `mixed2`'s variants. Each variant's own
+rounds, replayed from their own saved histories, land at +1.4%, +6.3% and
++1.6%, with builds per machine exact (`sim … --set` prints them under
+"the rounds the bench ran with this policy"). Today's land at -3.9%,
+-4.1% and +2.1%.
+
+`--every-start` replays from all six of `mixed2`'s saved starts (300
+replays). `wide-today1` uses its five, `mixed-1` its rebuilt histories.
+Each variant is paired with today's policy seed for seed, as a geometric
+mean with a bootstrap 95% interval:
+
+| variant | `mixed2`, credit 1 | 1.25 | `wide-today1`, 1 | 1.25 | `mixed-1`, 1 | 1.25 |
+|---|---|---|---|---|---|---|
+| today's (median s) | 1,049.6 | 1,054.1 | 209.7 | 211.2 | 1,727.5 | 1,837.6 |
+| knee 1 | +2.9% [2.2, 3.7] | +1.7% [1.2, 2.3] | -0.7% [-1.5, 0.2] | -0.9% [-1.9, 0.0] | -3.2% [-5.7, -0.7] | -0.8% [-3.2, 1.7] |
+| knee 1.25 | +2.9% [2.1, 3.7] | +1.7% [1.2, 2.2] | +0.1% [-0.7, 0.9] | +0.1% [-0.6, 0.9] | 0.0% [-1.9, 2.1] | +2.0% [-0.3, 4.5] |
+| knee 1, no races or hedges (the bench's) | +6.2% [5.2, 7.3] | +4.9% [4.0, 5.8] | -2.0% [-2.9, -1.1] | -1.0% [-2.0, 0.0] | -11.0% [-13.5, -8.3] | +3.4% [0.7, 6.4] |
+
+Callisto lost for good, medians at 25 / 50 / 75% of each replay:
+
+| | `mixed2` | `wide-today1` | `mixed-1` |
+|---|---|---|---|
+| today's | 1,447.9 / 1,434.8 / 1,482.0 | 315.9 / 299.1 / 273.4 | 1,918.0 / 1,965.6 / 1,966.3 |
+| knee 1 | 1,452.3 / 1,450.5 / 1,490.4 | 311.8 / 293.4 / 270.5 | 1,913.3 / 1,998.6 / 2,025.8 |
+| the bench's variant | 1,451.5 / 1,452.0 / 1,559.5 | 312.2 / 294.9 / 283.1 | 1,993.7 / 2,268.2 / 2,538.2 |
+
+**The default stays at 1.5.** Knee 1 is 2.9% worse on `mixed2`, the one
+long-build set whose replays are validated, and no better at 1.25. It
+gains only on `mixed-1`, whose replays rebuild old code's histories, and
+there it loses up to 3% when Callisto goes late.
+
+**What the bench's 3 of 3 was.** It was mostly where each round started,
+not the policy. Medians from each start:
+
+| start | today's | knee 1 | the bench's variant | real |
+|---|---|---|---|---|
+| r1 | 1,117.8 | 1,117.8 | 1,339.0 | 1,163.5 (today's) |
+| r1+ | 907.3 | 1,080.0 | 1,079.8 | 1,065.6 (variant) |
+| r2 | 954.1 | 953.9 | 947.4 | 994.8 (today's) |
+| r2+ | 924.8 | 926.2 | 926.2 | 871.1 (variant) |
+| r3 | 1,107.0 | 1,107.4 | 1,107.4 | 1,083.7 (today's) |
+| r3+ | 1,101.9 | 1,103.4 | 1,104.8 | 1,085.9 (variant) |
+
+From the same history, the variant is never more than 0.7% ahead. It is
+20% behind from r1's, where with no race to undo it both long builds
+stay on luna. Each variant ran from the history the other had just added
+to. r1+ started after today's r1 had timed rhystic-tracker on Callisto.
+From that history today's policy puts cockatrice on luna (907.3 s), and
+knee 1 puts it on Callisto (1,080.0 s).
+
+**What decides `mixed2` is where cockatrice goes.** It takes 781-870 s on
+luna and 1,060-1,079 s on Callisto, and rhystic-tracker about 850 s on
+either. From r3 and r3+, every policy above sends cockatrice to Callisto.
+
+**How this fits the fit behind 1.5.** `a19f5b3` chose 1.5 because it
+predicts a crowded build's duration better, by about 1%. That is the
+knee's whole job: how much slower builds run beside each other. On these
+replays the knee moves makespans by 0-3%, the same order. What moved
+`mixed2` by 15-20% was which long build each machine got. A knee of 1
+changes that only by making a crowded machine look worse, and that is
+right for some histories and wrong for others (r1+ against r1). Both
+pieces of evidence say the knee is a small lever. The placement is a
+separate problem with its own fix.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
