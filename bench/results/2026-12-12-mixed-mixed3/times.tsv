@@ -1,0 +1,7 @@
+warmup	triskaidekaphile-pool	1726.5	ok	callisto.tailaf2719.ts.net
+r1	triskaidekaphile-pool	1192.7	ok	callisto.tailaf2719.ts.net
+r1	triskaidekaphile-pool+head_order=rank	1002.4	ok	callisto.tailaf2719.ts.net
+r2	triskaidekaphile-pool+head_order=rank	967.0	ok	callisto.tailaf2719.ts.net
+r2	triskaidekaphile-pool	956.8	ok	callisto.tailaf2719.ts.net
+r3	triskaidekaphile-pool	892.0	ok	callisto.tailaf2719.ts.net
+r3	triskaidekaphile-pool+head_order=rank	902.0	ok	callisto.tailaf2719.ts.net

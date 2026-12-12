@@ -97,7 +97,13 @@ question 4). What decided the rounds was where cockatrice went. The jobs
 near the top rank are now placed in the order whose last one ends
 soonest, not rank order. Replayed from the same six histories, that takes
 the set 6.1% less (median 931.4 s against 1,049.6) and puts cockatrice on
-luna every time. Prediction P11 is written for the set that confirms it.
+luna every time. The confirming set (`2026-12-12-mixed-mixed3`) landed
+inside both predictions on the median: 956.8 s ordered, 967.0 s in rank
+order. From its histories, though, rank order put cockatrice on luna too,
+every time. With the same placements, the set can't tell the two apart; it
+shows the ordering costs nothing. Its warm-up, from an empty history,
+stacked all three long builds on luna and hedged copies onto Callisto
+(1,726.5 s). Builds nothing is known about are the open case.
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):

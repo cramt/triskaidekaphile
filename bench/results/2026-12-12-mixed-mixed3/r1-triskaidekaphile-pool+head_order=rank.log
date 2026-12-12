@@ -1,0 +1,59 @@
+executor daemon: 8 threads on 4 cores at speed 0.55, 25426 MiB, 24 net slots, 100000 disk ops/s, aarch64-linux i686-linux x86_64-linux, 2.35.6, trusted
+executor ssh-ng://callisto.tailaf2719.ts.net: 8 threads on 4 cores at speed 0.89, 12697 MiB, 24 net slots, 100000 disk ops/s, i686-linux x86_64-linux x86_64-v1-linux x86_64-v2-linux x86_64-v3-linux, as last described: it takes work once it answers
+narinfo: 298 rounds, 0 paths remembered, 13 asked in 221 requests (1.05s), 0 left to the daemon
+planned 4829 derivations against daemon in 1.48s (0.18s reading them, 1.30s asking the store)
+prefetching 0 of 0 substitutes (0 worth it, 0 with a signed narinfo; 25.0 MB/s down, 150.0 MB/s unpack; 0.00s)
+executor ssh-ng://callisto.tailaf2719.ts.net answers, 2.35.6, trusted
+place cockatrice-2026-10-25-Release-3.1.2: *local=wait 0.0+ship 0.0+run 1090.7 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1643.5
+place rhystic-tracker-1.9.3: local=wait 0.0+ship 0.0+run 1007.0+harm 541.4 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1115.2 (slack 436)
+place pi-coding-agent-1.8.0: local=wait 0.0+ship 0.0+run 298.5 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 112.4 (slack 792)
+place caddy-cloudflare-2.11.7: local=wait 0.0+ship 0.0+run 275.7+harm 45.0 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 540.1 (slack 854)
+place terraform-provider-better-uptime-0.22.5: local=wait 0.0+ship 0.0+run 48.1+harm 13.4 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 104.9 (slack 1053)
+place cpa-prometheus-0.2.4: local=wait 0.0+ship 0.0+run 37.4+harm 35.2 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 82.6 (slack 1071)
+place agentsview-0.46.1: local=wait 0.0+ship 0.0+run 10.4 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 9.5 (slack 1080)
+place posthog-cli-0.20.2: local=wait 0.0+ship 0.0+run 6.3 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 3.8 (slack 1084)
+place t3code-declare-0.1.0: local=wait 0.0+ship 0.0+run 5.3+harm 0.3 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 12.3 (slack 1086)
+place agent-browser-0.42.0: *local=wait 0.0+ship 0.0+run 3.6 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 5.9 (slack 1087)
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.1+harm 0.0 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 0.6 (slack 1091)
+[    0.0s] start build      cockatrice-2026-10-25-Release-3.1.2 (4.6 cores) on daemon
+[    0.0s] start build      rhystic-tracker-1.9.3 (4.6 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    0.0s] start build      pi-coding-agent-1.8.0 (1.0 cores, build dir in RAM (1332 MiB)) on ssh-ng://callisto.tailaf2719.ts.net
+[    0.0s] start build      caddy-cloudflare-2.11.7 (2.4 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    0.0s] start build      agent-browser-0.42.0 (0.7 cores, build dir in RAM (543 MiB)) on daemon
+[    2.1s] done  build      agent-browser-0.42.0 in 2.1s (expected 6.5s) [1/13]
+place terraform-provider-mimir-1.2.0: *local=wait 0.0+ship 0.0+run 101.2+harm 29.3 ssh:callisto.tailaf2719.ts.net=wait 401.5+ship 0.0+run 220.4 (slack 1012)
+place posthog-cli-0.20.2: local=wait 0.0+ship 0.0+run 7.2+harm 0.3 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 3.8 (slack 1084)
+place t3code-declare-0.1.0: local=wait 101.2+ship 0.0+run 7.0 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 12.3 (slack 1086)
+place fluxer-2026.1129.234430: local=wait 101.2+ship 0.0+run 0.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 0.6 (slack 1091)
+[    2.1s] start build      terraform-provider-mimir-1.2.0 (2.0 cores, build dir in RAM (3487 MiB)) on daemon
+place cpa-prometheus-0.2.4: *local=wait 0.0+ship 0.0+run 43.9+harm 47.0 ssh:callisto.tailaf2719.ts.net=wait 1108.1+ship 0.0+run 82.6 (slack 1071)
+place posthog-cli-0.20.2: local=wait 0.0+ship 0.0+run 8.2+harm 0.3 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 3.8 (slack 1084)
+place t3code-declare-0.1.0: local=wait 73.5+ship 0.0+run 7.8 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 12.3 (slack 1086)
+place fluxer-2026.1129.234430: local=wait 43.9+ship 0.0+run 0.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 0.6 (slack 1091)
+[    7.1s] start build      cpa-prometheus-0.2.4 (1.0 cores, build dir in RAM (1844 MiB)) on daemon
+place posthog-cli-0.20.2: local=wait 0.0+ship 0.0+run 8.2+harm 0.3 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 3.8 (slack 1084)
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.1+harm 0.0 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 0.7 (slack 1091)
+[   12.2s] start build      posthog-cli-0.20.2 (1.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[   12.2s] start build      fluxer-2026.1129.234430 (0.2 cores, build dir in RAM (64 MiB)) on ssh-ng://callisto.tailaf2719.ts.net
+[   15.2s] done  build      fluxer-2026.1129.234430 in 3.1s (expected 0.5s, staged in 1.5s: 1 copied in 1.4s, 0 substituted in 0.0s) [2/13]
+[   24.0s] done  build      posthog-cli-0.20.2 in 11.9s (expected 2.8s, staged in 1.6s: 1 copied in 1.5s, 0 substituted in 0.0s) [3/13]
+place t3code-declare-0.1.0: local=wait 0.0+ship 0.0+run 7.8+harm 1.8 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 12.3 (slack 1086)
+[   24.0s] start build      t3code-declare-0.1.0 (1.8 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[   59.3s] done  build      t3code-declare-0.1.0 in 35.3s (expected 8.5s, staged in 0.1s: 1 copied in 0.0s, 0 substituted in 0.0s) [4/13]
+[   83.8s] done  build      terraform-provider-mimir-1.2.0 in 81.7s (expected 142.2s) [5/13]
+place agentsview-0.46.1: *local=wait 0.0+ship 0.0+run 10.4 ssh:callisto.tailaf2719.ts.net=wait 28.6+ship 0.0+run 9.5 (slack 1080)
+[   83.8s] start build      agentsview-0.46.1 (0.4 cores, build dir in RAM (1836 MiB)) on daemon
+[  102.8s] done  build      agentsview-0.46.1 in 18.9s (expected 18.9s) [6/13]
+[  109.7s] done  build      cpa-prometheus-0.2.4 in 102.6s (expected 34.9s) [7/13]
+[  169.1s] done  build      pi-coding-agent-1.8.0 in 169.1s (expected 126.0s, staged in 0.6s: 1 copied in 0.3s, 0 substituted in 0.0s) [8/13]
+place terraform-provider-better-uptime-0.22.5: local=wait 0.0+ship 0.0+run 48.1+harm 13.4 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 95.5 (slack 1053)
+[  169.1s] start build      terraform-provider-better-uptime-0.22.5 (3.1 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[  273.4s] done  build      terraform-provider-better-uptime-0.22.5 in 104.3s (expected 63.5s, staged in 0.0s: 1 copied in 0.0s, 0 substituted in 0.0s) [9/13]
+[  332.7s] done  build      caddy-cloudflare-2.11.7 in 332.6s (expected 452.5s, staged in 0.5s: 1 copied in 0.2s, 0 substituted in 0.0s) [10/13]
+[  922.2s] done  build      cockatrice-2026-10-25-Release-3.1.2 in 922.2s (expected 1975.9s) [11/13]
+[  981.3s] done  build      rhystic-tracker-1.9.3 in 981.3s (expected 1250.3s, staged in 0.5s: 1 copied in 0.4s, 0 substituted in 0.0s) [12/13]
+place triskaidekaphile-mixed: *local=wait 0.0+ship 0.0+run 0.2 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 5.3+run 0.9
+[  981.3s] start build      triskaidekaphile-mixed (0.6 cores, build dir in RAM (64 MiB)) on daemon
+[  991.1s] done  build      triskaidekaphile-mixed in 9.8s (expected 0.3s, staged in 9.6s: 1 copied in 9.6s, 0 substituted in 0.0s) [13/13]
+13 jobs in 999.0s, 0 failed, 0 skipped
+/nix/store/wcg5cx98c12hw0a2ha7i7b86dm2my5yd-triskaidekaphile-mixed

@@ -1,0 +1,5385 @@
+{
+  "version": 2,
+  "plan": {
+    "nodes": [
+      {
+        "id": 0,
+        "class": "build",
+        "name": "triskaidekaphile-mixed",
+        "pname": "triskaidekaphile-mixed",
+        "role": null,
+        "drv": "/nix/store/zmhgm54c1jqx2vq05fck5nrdv9rcnyhn-triskaidekaphile-mixed.drv",
+        "shape": "f89cf311afd9ce2e",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": true,
+        "prefer_local": true,
+        "deps": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 5493,
+          "bytes": 358841144,
+          "unknown": 5
+        }
+      },
+      {
+        "id": 1,
+        "class": "build",
+        "name": "cpa-prometheus-0.2.4",
+        "pname": "cpa-prometheus",
+        "role": null,
+        "drv": "/nix/store/0qsvknqzxl1gd50dkw198rs62dhzkbpx-cpa-prometheus-0.2.4.drv",
+        "shape": "f465596513e84e04",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": true,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 1175,
+          "bytes": 244802776,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 2,
+        "class": "build",
+        "name": "rhystic-tracker-1.9.3",
+        "pname": "rhystic-tracker",
+        "role": null,
+        "drv": "/nix/store/3vjx0s2k1hv7ywv6i3ccxaxj8ij1l6cs-rhystic-tracker-1.9.3.drv",
+        "shape": "522fa80d3a3f6eee",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 4724,
+          "bytes": 1104028592,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 3,
+        "class": "build",
+        "name": "caddy-cloudflare-2.11.7",
+        "pname": "caddy-cloudflare",
+        "role": null,
+        "drv": "/nix/store/bb2sfwifdiia7vqiaa2i7zva5ccv0v1x-caddy-cloudflare-2.11.7.drv",
+        "shape": "37a43db8e883786e",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": true,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 1180,
+          "bytes": 287479104,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 4,
+        "class": "build",
+        "name": "t3code-declare-0.1.0",
+        "pname": "t3code-declare",
+        "role": null,
+        "drv": "/nix/store/fbnw5f432yrgzfcj1szgl0k1iarcnrmg-t3code-declare-0.1.0.drv",
+        "shape": "3f90dbb2436cc7fa",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 1734,
+          "bytes": 156524688,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 5,
+        "class": "build",
+        "name": "terraform-provider-better-uptime-0.22.5",
+        "pname": "terraform-provider-better-uptime",
+        "role": null,
+        "drv": "/nix/store/l6wj5nddszv0047bmi1a8xy858pl9ijh-terraform-provider-better-uptime-0.22.5.drv",
+        "shape": "73f9bc43d21cbc1e",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": true,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 1174,
+          "bytes": 270282160,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 6,
+        "class": "build",
+        "name": "cockatrice-2026-10-25-Release-3.1.2",
+        "pname": "cockatrice",
+        "role": null,
+        "drv": "/nix/store/m203awjc0sdjwwgasg96lb7v8vgjmax9-cockatrice-2026-10-25-Release-3.1.2.drv",
+        "shape": "5d5a206b5dd970a7",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 4454,
+          "bytes": 159881112,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 7,
+        "class": "build",
+        "name": "pi-coding-agent-1.8.0",
+        "pname": "pi-coding-agent",
+        "role": null,
+        "drv": "/nix/store/n5spc3w92fb1hw41wimyphj96lmh7w80-pi-coding-agent-1.8.0.drv",
+        "shape": "63f2fc05a20c3d49",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 1735,
+          "bytes": 364435560,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 8,
+        "class": "build",
+        "name": "agent-browser-0.42.0",
+        "pname": "agent-browser",
+        "role": null,
+        "drv": "/nix/store/pq27hmp5hd6l4kg6zilj1y27im6zxyq6-agent-browser-0.42.0.drv",
+        "shape": "8772702ef4afab8b",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 4723,
+          "bytes": 91380296,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 9,
+        "class": "build",
+        "name": "posthog-cli-0.20.2",
+        "pname": "posthog-cli",
+        "role": null,
+        "drv": "/nix/store/wn7fag546r4mz32lk6y2m9gkz9igficq-posthog-cli-0.20.2.drv",
+        "shape": "f4f1d2f73c856ad7",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 769,
+          "bytes": 37378680,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 10,
+        "class": "build",
+        "name": "terraform-provider-mimir-1.2.0",
+        "pname": "terraform-provider-mimir",
+        "role": null,
+        "drv": "/nix/store/wv08cw1kg9xjag38ji7findqv2v64iy2-terraform-provider-mimir-1.2.0.drv",
+        "shape": "c7d2a6c74d2c9ffe",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": true,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 1174,
+          "bytes": 297109176,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 11,
+        "class": "build",
+        "name": "agentsview-0.46.1",
+        "pname": "agentsview",
+        "role": null,
+        "drv": "/nix/store/x5389w8dfn88jcyjb4vimhn63m981gkq-agentsview-0.46.1.drv",
+        "shape": "63bfdf81640f7ab6",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": false,
+        "prefer_local": false,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 980,
+          "bytes": 81627208,
+          "unknown": 0
+        }
+      },
+      {
+        "id": 12,
+        "class": "build",
+        "name": "fluxer-2026.1129.234430",
+        "pname": "fluxer",
+        "role": null,
+        "drv": "/nix/store/zza4q87dyq8r52q8n1hkmbwwjkcbdlvr-fluxer-2026.1129.234430.drv",
+        "shape": "3fd15b71c84673fe",
+        "system": "x86_64-linux",
+        "features": [],
+        "parallel": true,
+        "prefer_local": true,
+        "deps": [],
+        "download_bytes": 0,
+        "nar_bytes": 0,
+        "file_bytes": 0,
+        "need": {
+          "paths": 4593,
+          "bytes": 676336768,
+          "unknown": 0
+        }
+      }
+    ],
+    "roots": [
+      0
+    ],
+    "already_valid": 69
+  },
+  "executors": [
+    {
+      "name": "daemon",
+      "host": "local",
+      "cap": {
+        "cpu_milli": 8000,
+        "mem_mb": 25426,
+        "net_slots": 24,
+        "disk_iops": 100000
+      },
+      "physical_cores": 4,
+      "speed": 0.552,
+      "role": "dedicated",
+      "systems": [
+        "aarch64-linux",
+        "i686-linux",
+        "x86_64-linux"
+      ],
+      "features": [
+        "benchmark",
+        "big-parallel",
+        "kvm",
+        "nixos-test"
+      ],
+      "reached": true,
+      "watched": true
+    },
+    {
+      "name": "ssh-ng://callisto.tailaf2719.ts.net",
+      "host": "ssh:callisto.tailaf2719.ts.net",
+      "cap": {
+        "cpu_milli": 8000,
+        "mem_mb": 12697,
+        "net_slots": 24,
+        "disk_iops": 100000
+      },
+      "physical_cores": 4,
+      "speed": 0.892,
+      "role": "dedicated",
+      "systems": [
+        "i686-linux",
+        "x86_64-linux",
+        "x86_64-v1-linux",
+        "x86_64-v2-linux",
+        "x86_64-v3-linux"
+      ],
+      "features": [
+        "benchmark",
+        "big-parallel",
+        "kvm",
+        "nixos-test"
+      ],
+      "reached": false,
+      "watched": true
+    }
+  ],
+  "history_sha256": "27af4426bb771ceab35876e69306486564ab1c4e35277569bb5b8692b12be673",
+  "policy": "head_order=rank",
+  "settings": [
+    "straggler_factor=2",
+    "straggler_min_over=30",
+    "race_margin=0.5",
+    "idle_race_margin=1",
+    "hedge_share=0.97",
+    "hedge_margin=1.5",
+    "full_speed_per_core=1.5",
+    "max_attempts=3",
+    "head_order=rank"
+  ],
+  "events": [
+    {
+      "t": 0.000028381,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 3285,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17146,
+      "nah": false
+    },
+    {
+      "t": 0.000030753,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 1089,
+      "build_cpu_milli": 13,
+      "build_mem_mb": 17736,
+      "nah": false
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 6,
+      "on": 0,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 1090.723223505,
+          "harm": 0.0,
+          "slack": 0.0,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051612,
+          "run": 1643.454586767,
+          "harm": 0.0,
+          "slack": 0.0,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 2,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 1007.013918834,
+          "harm": 541.437817026,
+          "slack": 435.8258126,
+          "risk": 3.0,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0053588,
+          "run": 1115.223851903,
+          "harm": 0.0,
+          "slack": 435.8258126,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 7,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 298.453188255,
+          "harm": 0.0,
+          "slack": 792.27003525,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051592,
+          "run": 112.424089495,
+          "harm": 0.0,
+          "slack": 792.27003525,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 3,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 275.681514606,
+          "harm": 44.982033799999996,
+          "slack": 853.713754005,
+          "risk": 3.0,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0053764,
+          "run": 540.088191054,
+          "harm": 0.0,
+          "slack": 853.713754005,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 5,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 48.060319824,
+          "harm": 13.352758858,
+          "slack": 1053.112434547,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0052724,
+          "run": 104.915634635,
+          "harm": 0.0,
+          "slack": 1053.112434547,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 1,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 37.430337266,
+          "harm": 35.246900925,
+          "slack": 1071.445796586,
+          "risk": 3.0,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051772,
+          "run": 82.566639689,
+          "harm": 0.0,
+          "slack": 1071.445796586,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 11,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 10.412484706,
+          "harm": 0.0,
+          "slack": 1080.310738799,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051128,
+          "run": 9.509053658,
+          "harm": 0.0,
+          "slack": 1080.310738799,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 9,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 6.288126518,
+          "harm": 0.0,
+          "slack": 1084.435096987,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051052,
+          "run": 3.781105097,
+          "harm": 0.0,
+          "slack": 1084.435096987,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 4,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 5.316748666,
+          "harm": 0.322549419,
+          "slack": 1085.710575485,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051708,
+          "run": 12.342601448,
+          "harm": 0.0,
+          "slack": 1085.710575485,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 8,
+      "on": 0,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 3.565547061,
+          "harm": 0.0,
+          "slack": 1087.157676444,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051468,
+          "run": 5.908745653,
+          "harm": 0.0,
+          "slack": 1087.157676444,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.000031531,
+      "kind": "place",
+      "node": 12,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 0.065864062,
+          "harm": 0.003490795,
+          "slack": 1090.660674538,
+          "risk": 3.0,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.005174,
+          "run": 0.587889277,
+          "harm": 0.0,
+          "slack": 1090.660674538,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 0.00942869,
+      "kind": "start",
+      "node": 6,
+      "on": 0,
+      "ticket": 0,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 1975.947868668,
+        "cpu_milli": 4588,
+        "mem_mb": 7693,
+        "lane": "cpu",
+        "source": "here:exact"
+      }
+    },
+    {
+      "t": 0.009528051,
+      "kind": "start",
+      "node": 2,
+      "on": 1,
+      "ticket": 1,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 1250.250955048,
+        "cpu_milli": 4638,
+        "mem_mb": 7478,
+        "lane": "cpu",
+        "source": "here:exact"
+      }
+    },
+    {
+      "t": 0.009595009,
+      "kind": "start",
+      "node": 7,
+      "on": 1,
+      "ticket": 2,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 126.03597477,
+        "cpu_milli": 1000,
+        "mem_mb": 665,
+        "lane": "cpu",
+        "source": "learned:exact"
+      },
+      "ram_mb": 1332
+    },
+    {
+      "t": 0.009700863,
+      "kind": "start",
+      "node": 3,
+      "on": 1,
+      "ticket": 3,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 452.469823002,
+        "cpu_milli": 2391,
+        "mem_mb": 3256,
+        "lane": "cpu",
+        "source": "here:exact"
+      }
+    },
+    {
+      "t": 0.009803774,
+      "kind": "start",
+      "node": 8,
+      "on": 0,
+      "ticket": 4,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 6.459324386,
+        "cpu_milli": 730,
+        "mem_mb": 271,
+        "lane": "cpu",
+        "source": "here:exact"
+      },
+      "ram_mb": 543
+    },
+    {
+      "t": 2.128205391,
+      "kind": "ended",
+      "node": 8,
+      "on": 0,
+      "ticket": 4,
+      "ended": "ok"
+    },
+    {
+      "t": 2.128205391,
+      "kind": "done",
+      "node": 8,
+      "ok": true
+    },
+    {
+      "t": 2.128631216,
+      "kind": "place",
+      "node": 10,
+      "on": 0,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 101.249226416,
+          "harm": 29.34540079,
+          "slack": 1012.22530924,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 401.484151312,
+          "ship": 0.0052688,
+          "run": 220.389966183,
+          "harm": 0.0,
+          "slack": 1012.22530924,
+          "risk": 3.0,
+          "fits": false
+        }
+      ]
+    },
+    {
+      "t": 2.128631216,
+      "kind": "place",
+      "node": 9,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 7.182088505,
+          "harm": 0.288897003,
+          "slack": 1084.435096987,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051052,
+          "run": 3.781105097,
+          "harm": 0.0,
+          "slack": 1084.435096987,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 2.128631216,
+      "kind": "place",
+      "node": 4,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 101.249226416,
+          "ship": 0.0,
+          "run": 6.98763134,
+          "harm": 0.0,
+          "slack": 1085.710575485,
+          "risk": 1.5,
+          "fits": false
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051708,
+          "run": 12.342601448,
+          "harm": 0.0,
+          "slack": 1085.710575485,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 2.128631216,
+      "kind": "place",
+      "node": 12,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 101.249226416,
+          "ship": 0.0,
+          "run": 0.079103593,
+          "harm": 0.0,
+          "slack": 1090.660674538,
+          "risk": 3.0,
+          "fits": false
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.005174,
+          "run": 0.587889277,
+          "harm": 0.0,
+          "slack": 1090.660674538,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 2.13617687,
+      "kind": "start",
+      "node": 10,
+      "on": 0,
+      "ticket": 5,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 142.206366422,
+        "cpu_milli": 2000,
+        "mem_mb": 1743,
+        "lane": "cpu",
+        "source": "here:exact"
+      },
+      "ram_mb": 3487
+    },
+    {
+      "t": 7.136945159,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 2081,
+      "build_cpu_milli": 1038,
+      "build_mem_mb": 17355,
+      "nah": false
+    },
+    {
+      "t": 7.136947409,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 290,
+      "build_cpu_milli": 3221,
+      "build_mem_mb": 18121,
+      "nah": false
+    },
+    {
+      "t": 7.136947922,
+      "kind": "place",
+      "node": 1,
+      "on": 0,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 43.856146239,
+          "harm": 47.011552025,
+          "slack": 1071.445796586,
+          "risk": 3.0,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 1108.096431771,
+          "ship": 0.0051772,
+          "run": 82.566639689,
+          "harm": 0.0,
+          "slack": 1071.445796586,
+          "risk": 1.5,
+          "fits": false
+        }
+      ]
+    },
+    {
+      "t": 7.136947922,
+      "kind": "place",
+      "node": 9,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 8.230109591,
+          "harm": 0.287424755,
+          "slack": 1084.435096987,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051052,
+          "run": 3.781105097,
+          "harm": 0.0,
+          "slack": 1084.435096987,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 7.136947922,
+      "kind": "place",
+      "node": 4,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 73.49714234,
+          "ship": 0.0,
+          "run": 7.823072676,
+          "harm": 0.0,
+          "slack": 1085.710575485,
+          "risk": 1.5,
+          "fits": false
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051708,
+          "run": 12.342601448,
+          "harm": 0.0,
+          "slack": 1085.710575485,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 7.136947922,
+      "kind": "place",
+      "node": 12,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 43.856146239,
+          "ship": 0.0,
+          "run": 0.089528421,
+          "harm": 0.0,
+          "slack": 1090.660674538,
+          "risk": 3.0,
+          "fits": false
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.005174,
+          "run": 0.587889277,
+          "harm": 0.0,
+          "slack": 1090.660674538,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 7.149063024,
+      "kind": "start",
+      "node": 1,
+      "on": 0,
+      "ticket": 6,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 34.922874852,
+        "cpu_milli": 1000,
+        "mem_mb": 921,
+        "lane": "cpu",
+        "source": "learned:exact"
+      },
+      "ram_mb": 1844
+    },
+    {
+      "t": 12.149221437,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1412,
+      "build_cpu_milli": 4644,
+      "build_mem_mb": 17426,
+      "nah": false
+    },
+    {
+      "t": 12.149227293,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 233,
+      "build_cpu_milli": 6627,
+      "build_mem_mb": 18718,
+      "nah": false
+    },
+    {
+      "t": 12.149227848,
+      "kind": "place",
+      "node": 9,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 8.230109591,
+          "harm": 0.287424755,
+          "slack": 1084.435096987,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051052,
+          "run": 3.781105097,
+          "harm": 0.0,
+          "slack": 1084.435096987,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 12.149227848,
+      "kind": "place",
+      "node": 12,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 0.089528421,
+          "harm": 0.011798685,
+          "slack": 1090.660674538,
+          "risk": 3.0,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.005174,
+          "run": 0.658898973,
+          "harm": 0.0,
+          "slack": 1090.660674538,
+          "risk": 1.5,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 12.159776656,
+      "kind": "start",
+      "node": 9,
+      "on": 1,
+      "ticket": 7,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 2.816861486,
+        "cpu_milli": 1000,
+        "mem_mb": 466,
+        "lane": "cpu",
+        "source": "learned:exact"
+      }
+    },
+    {
+      "t": 12.159958585,
+      "kind": "start",
+      "node": 12,
+      "on": 1,
+      "ticket": 8,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 0.477643698,
+        "cpu_milli": 250,
+        "mem_mb": 64,
+        "lane": "cpu",
+        "source": "here:exact"
+      },
+      "ram_mb": 64
+    },
+    {
+      "t": 15.233777069,
+      "kind": "ended",
+      "node": 12,
+      "on": 1,
+      "ticket": 8,
+      "ended": "ok"
+    },
+    {
+      "t": 15.233777069,
+      "kind": "done",
+      "node": 12,
+      "ok": true
+    },
+    {
+      "t": 15.234473961,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1045,
+      "build_cpu_milli": 6912,
+      "build_mem_mb": 17390,
+      "nah": false
+    },
+    {
+      "t": 15.23447615,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 483,
+      "build_cpu_milli": 7515,
+      "build_mem_mb": 18741,
+      "nah": false
+    },
+    {
+      "t": 20.249340691,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 912,
+      "build_cpu_milli": 7073,
+      "build_mem_mb": 17413,
+      "nah": false
+    },
+    {
+      "t": 20.249343139,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 276,
+      "build_cpu_milli": 7721,
+      "build_mem_mb": 19087,
+      "nah": false
+    },
+    {
+      "t": 24.015795352,
+      "kind": "ended",
+      "node": 9,
+      "on": 1,
+      "ticket": 7,
+      "ended": "ok"
+    },
+    {
+      "t": 24.015795352,
+      "kind": "done",
+      "node": 9,
+      "ok": true
+    },
+    {
+      "t": 24.018745978,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 984,
+      "build_cpu_milli": 7013,
+      "build_mem_mb": 17377,
+      "nah": false
+    },
+    {
+      "t": 24.018748702,
+      "kind": "place",
+      "node": 4,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 7.823072676,
+          "harm": 1.8310196460000001,
+          "slack": 1085.710575485,
+          "risk": 1.5,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0051708,
+          "run": 12.342601448,
+          "harm": 0.0,
+          "slack": 1085.710575485,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 24.033244079,
+      "kind": "start",
+      "node": 4,
+      "on": 1,
+      "ticket": 9,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 8.467310845,
+        "cpu_milli": 1776,
+        "mem_mb": 526,
+        "lane": "cpu",
+        "source": "learned:exact"
+      }
+    },
+    {
+      "t": 29.034600148,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1201,
+      "build_cpu_milli": 6798,
+      "build_mem_mb": 17428,
+      "nah": false
+    },
+    {
+      "t": 29.034602561,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 221,
+      "build_cpu_milli": 7776,
+      "build_mem_mb": 18708,
+      "nah": false
+    },
+    {
+      "t": 34.045370702,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1332,
+      "build_cpu_milli": 6665,
+      "build_mem_mb": 17176,
+      "nah": false
+    },
+    {
+      "t": 34.045373433,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 513,
+      "build_cpu_milli": 7486,
+      "build_mem_mb": 19031,
+      "nah": false
+    },
+    {
+      "t": 39.053913806,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1546,
+      "build_cpu_milli": 6451,
+      "build_mem_mb": 17293,
+      "nah": false
+    },
+    {
+      "t": 39.053916213,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 186,
+      "build_cpu_milli": 7813,
+      "build_mem_mb": 19064,
+      "nah": false
+    },
+    {
+      "t": 44.062851392,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1311,
+      "build_cpu_milli": 6686,
+      "build_mem_mb": 17435,
+      "nah": false
+    },
+    {
+      "t": 44.06285359,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 213,
+      "build_cpu_milli": 7786,
+      "build_mem_mb": 19210,
+      "nah": false
+    },
+    {
+      "t": 49.072997702,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1607,
+      "build_cpu_milli": 6390,
+      "build_mem_mb": 17268,
+      "nah": false
+    },
+    {
+      "t": 49.073000187,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 269,
+      "build_cpu_milli": 7726,
+      "build_mem_mb": 19204,
+      "nah": false
+    },
+    {
+      "t": 54.079908127,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1556,
+      "build_cpu_milli": 6441,
+      "build_mem_mb": 17390,
+      "nah": false
+    },
+    {
+      "t": 54.079910497,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 208,
+      "build_cpu_milli": 7791,
+      "build_mem_mb": 19358,
+      "nah": false
+    },
+    {
+      "t": 59.092553769,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1080,
+      "build_cpu_milli": 6919,
+      "build_mem_mb": 17454,
+      "nah": false
+    },
+    {
+      "t": 59.092555956,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 205,
+      "build_cpu_milli": 7794,
+      "build_mem_mb": 19323,
+      "nah": false
+    },
+    {
+      "t": 59.337925905,
+      "kind": "ended",
+      "node": 4,
+      "on": 1,
+      "ticket": 9,
+      "ended": "ok"
+    },
+    {
+      "t": 59.337925905,
+      "kind": "done",
+      "node": 4,
+      "ok": true
+    },
+    {
+      "t": 64.351907935,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 960,
+      "build_cpu_milli": 7039,
+      "build_mem_mb": 17686,
+      "nah": false
+    },
+    {
+      "t": 64.351910454,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 303,
+      "build_cpu_milli": 7696,
+      "build_mem_mb": 19400,
+      "nah": false
+    },
+    {
+      "t": 69.361347763,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1029,
+      "build_cpu_milli": 6970,
+      "build_mem_mb": 17432,
+      "nah": false
+    },
+    {
+      "t": 69.361350357,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 242,
+      "build_cpu_milli": 7755,
+      "build_mem_mb": 19472,
+      "nah": false
+    },
+    {
+      "t": 74.367000299,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1089,
+      "build_cpu_milli": 6910,
+      "build_mem_mb": 17675,
+      "nah": false
+    },
+    {
+      "t": 74.367002372,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 306,
+      "build_cpu_milli": 7691,
+      "build_mem_mb": 19630,
+      "nah": false
+    },
+    {
+      "t": 79.376317634,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 806,
+      "build_cpu_milli": 7193,
+      "build_mem_mb": 17695,
+      "nah": false
+    },
+    {
+      "t": 79.376320427,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 284,
+      "build_cpu_milli": 7713,
+      "build_mem_mb": 19647,
+      "nah": false
+    },
+    {
+      "t": 83.820698078,
+      "kind": "ended",
+      "node": 10,
+      "on": 0,
+      "ticket": 5,
+      "ended": "ok"
+    },
+    {
+      "t": 83.820698078,
+      "kind": "done",
+      "node": 10,
+      "ok": true
+    },
+    {
+      "t": 83.821263194,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 191,
+      "build_cpu_milli": 7808,
+      "build_mem_mb": 19508,
+      "nah": false
+    },
+    {
+      "t": 83.821263823,
+      "kind": "place",
+      "node": 11,
+      "on": 0,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 10.412484706,
+          "harm": 0.0,
+          "slack": 1080.310738799,
+          "risk": 1.4702980099601328,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 28.612420297,
+          "ship": 0.0051128,
+          "run": 9.509053658,
+          "harm": 0.0,
+          "slack": 1080.310738799,
+          "risk": 3.0,
+          "fits": false
+        }
+      ]
+    },
+    {
+      "t": 83.829566449,
+      "kind": "start",
+      "node": 11,
+      "on": 0,
+      "ticket": 10,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 18.863196931,
+        "cpu_milli": 402,
+        "mem_mb": 917,
+        "lane": "cpu",
+        "source": "here:exact"
+      },
+      "ram_mb": 1836
+    },
+    {
+      "t": 88.829939056,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 953,
+      "build_cpu_milli": 7046,
+      "build_mem_mb": 17260,
+      "nah": false
+    },
+    {
+      "t": 88.829941401,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 193,
+      "build_cpu_milli": 7806,
+      "build_mem_mb": 19789,
+      "nah": false
+    },
+    {
+      "t": 93.834700972,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1371,
+      "build_cpu_milli": 6628,
+      "build_mem_mb": 17720,
+      "nah": false
+    },
+    {
+      "t": 93.834703288,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 296,
+      "build_cpu_milli": 7701,
+      "build_mem_mb": 19888,
+      "nah": false
+    },
+    {
+      "t": 98.842917045,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1674,
+      "build_cpu_milli": 6325,
+      "build_mem_mb": 17734,
+      "nah": false
+    },
+    {
+      "t": 98.842919774,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 194,
+      "build_cpu_milli": 7801,
+      "build_mem_mb": 19928,
+      "nah": false
+    },
+    {
+      "t": 102.763792778,
+      "kind": "ended",
+      "node": 11,
+      "on": 0,
+      "ticket": 10,
+      "ended": "ok"
+    },
+    {
+      "t": 102.763792778,
+      "kind": "done",
+      "node": 11,
+      "ok": true
+    },
+    {
+      "t": 102.764372884,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1359,
+      "build_cpu_milli": 6638,
+      "build_mem_mb": 17328,
+      "nah": false
+    },
+    {
+      "t": 102.764374984,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 190,
+      "build_cpu_milli": 7809,
+      "build_mem_mb": 20084,
+      "nah": false
+    },
+    {
+      "t": 107.777557445,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1745,
+      "build_cpu_milli": 6252,
+      "build_mem_mb": 17567,
+      "nah": false
+    },
+    {
+      "t": 107.777559742,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 286,
+      "build_cpu_milli": 7711,
+      "build_mem_mb": 20078,
+      "nah": false
+    },
+    {
+      "t": 109.725869327,
+      "kind": "ended",
+      "node": 1,
+      "on": 0,
+      "ticket": 6,
+      "ended": "ok"
+    },
+    {
+      "t": 109.725869327,
+      "kind": "done",
+      "node": 1,
+      "ok": true
+    },
+    {
+      "t": 109.726408727,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1194,
+      "build_cpu_milli": 6805,
+      "build_mem_mb": 17394,
+      "nah": false
+    },
+    {
+      "t": 114.730909528,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1099,
+      "build_cpu_milli": 6896,
+      "build_mem_mb": 17640,
+      "nah": false
+    },
+    {
+      "t": 114.730912055,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 230,
+      "build_cpu_milli": 7769,
+      "build_mem_mb": 20194,
+      "nah": false
+    },
+    {
+      "t": 119.741927035,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 944,
+      "build_cpu_milli": 7053,
+      "build_mem_mb": 16860,
+      "nah": false
+    },
+    {
+      "t": 119.741929604,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 219,
+      "build_cpu_milli": 7780,
+      "build_mem_mb": 20442,
+      "nah": false
+    },
+    {
+      "t": 124.75090562,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 912,
+      "build_cpu_milli": 7087,
+      "build_mem_mb": 17621,
+      "nah": false
+    },
+    {
+      "t": 124.750907847,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 383,
+      "build_cpu_milli": 7614,
+      "build_mem_mb": 20612,
+      "nah": false
+    },
+    {
+      "t": 129.761934013,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1198,
+      "build_cpu_milli": 6799,
+      "build_mem_mb": 17479,
+      "nah": false
+    },
+    {
+      "t": 129.761936996,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 183,
+      "build_cpu_milli": 7806,
+      "build_mem_mb": 20583,
+      "nah": false
+    },
+    {
+      "t": 134.769902054,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1039,
+      "build_cpu_milli": 6960,
+      "build_mem_mb": 17602,
+      "nah": false
+    },
+    {
+      "t": 134.769904713,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 273,
+      "build_cpu_milli": 7718,
+      "build_mem_mb": 20525,
+      "nah": false
+    },
+    {
+      "t": 139.776742907,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1608,
+      "build_cpu_milli": 6391,
+      "build_mem_mb": 17363,
+      "nah": false
+    },
+    {
+      "t": 139.776745904,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 275,
+      "build_cpu_milli": 7724,
+      "build_mem_mb": 20567,
+      "nah": false
+    },
+    {
+      "t": 144.785906271,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 952,
+      "build_cpu_milli": 7047,
+      "build_mem_mb": 17345,
+      "nah": false
+    },
+    {
+      "t": 144.785908811,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 170,
+      "build_cpu_milli": 7826,
+      "build_mem_mb": 20731,
+      "nah": false
+    },
+    {
+      "t": 149.796830219,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 923,
+      "build_cpu_milli": 7074,
+      "build_mem_mb": 17185,
+      "nah": false
+    },
+    {
+      "t": 149.796832374,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 172,
+      "build_cpu_milli": 7825,
+      "build_mem_mb": 20880,
+      "nah": false
+    },
+    {
+      "t": 154.803458185,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 816,
+      "build_cpu_milli": 7181,
+      "build_mem_mb": 17281,
+      "nah": false
+    },
+    {
+      "t": 154.803460712,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 254,
+      "build_cpu_milli": 7745,
+      "build_mem_mb": 20827,
+      "nah": false
+    },
+    {
+      "t": 159.811389714,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 906,
+      "build_cpu_milli": 7091,
+      "build_mem_mb": 17502,
+      "nah": false
+    },
+    {
+      "t": 159.811392148,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 350,
+      "build_cpu_milli": 7649,
+      "build_mem_mb": 20208,
+      "nah": false
+    },
+    {
+      "t": 164.817411288,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 998,
+      "build_cpu_milli": 6999,
+      "build_mem_mb": 17499,
+      "nah": false
+    },
+    {
+      "t": 164.817413907,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 287,
+      "build_cpu_milli": 7712,
+      "build_mem_mb": 20397,
+      "nah": false
+    },
+    {
+      "t": 169.104146234,
+      "kind": "ended",
+      "node": 7,
+      "on": 1,
+      "ticket": 2,
+      "ended": "ok"
+    },
+    {
+      "t": 169.104146234,
+      "kind": "done",
+      "node": 7,
+      "ok": true
+    },
+    {
+      "t": 169.105610484,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 278,
+      "build_cpu_milli": 7719,
+      "build_mem_mb": 20387,
+      "nah": false
+    },
+    {
+      "t": 169.105611164,
+      "kind": "place",
+      "node": 5,
+      "on": 1,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.0,
+          "run": 48.060319824,
+          "harm": 13.352758858,
+          "slack": 1053.112434547,
+          "risk": 1.5927548198180395,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 0.0052724,
+          "run": 95.470582903,
+          "harm": 0.0,
+          "slack": 1053.112434547,
+          "risk": 3.0,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 169.115144571,
+      "kind": "start",
+      "node": 5,
+      "on": 1,
+      "ticket": 11,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 63.531738105,
+        "cpu_milli": 3079,
+        "mem_mb": 1023,
+        "lane": "cpu",
+        "source": "learned:exact"
+      }
+    },
+    {
+      "t": 174.120924648,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 985,
+      "build_cpu_milli": 7014,
+      "build_mem_mb": 17676,
+      "nah": false
+    },
+    {
+      "t": 174.120927174,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 429,
+      "build_cpu_milli": 7570,
+      "build_mem_mb": 20417,
+      "nah": false
+    },
+    {
+      "t": 179.125915905,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1388,
+      "build_cpu_milli": 6609,
+      "build_mem_mb": 17507,
+      "nah": false
+    },
+    {
+      "t": 179.12591871,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 643,
+      "build_cpu_milli": 7356,
+      "build_mem_mb": 20360,
+      "nah": false
+    },
+    {
+      "t": 184.137655796,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1180,
+      "build_cpu_milli": 6819,
+      "build_mem_mb": 17213,
+      "nah": false
+    },
+    {
+      "t": 184.137658251,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 455,
+      "build_cpu_milli": 7544,
+      "build_mem_mb": 20397,
+      "nah": false
+    },
+    {
+      "t": 189.141262992,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 931,
+      "build_cpu_milli": 7068,
+      "build_mem_mb": 17599,
+      "nah": false
+    },
+    {
+      "t": 189.141265717,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 326,
+      "build_cpu_milli": 7673,
+      "build_mem_mb": 20593,
+      "nah": false
+    },
+    {
+      "t": 194.157909447,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1122,
+      "build_cpu_milli": 6877,
+      "build_mem_mb": 17336,
+      "nah": false
+    },
+    {
+      "t": 194.15791365,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 214,
+      "build_cpu_milli": 7785,
+      "build_mem_mb": 20572,
+      "nah": false
+    },
+    {
+      "t": 199.165412881,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 835,
+      "build_cpu_milli": 7162,
+      "build_mem_mb": 17769,
+      "nah": false
+    },
+    {
+      "t": 199.165415693,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 279,
+      "build_cpu_milli": 7720,
+      "build_mem_mb": 20686,
+      "nah": false
+    },
+    {
+      "t": 204.176537622,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 854,
+      "build_cpu_milli": 7145,
+      "build_mem_mb": 17569,
+      "nah": false
+    },
+    {
+      "t": 204.176540596,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 211,
+      "build_cpu_milli": 7788,
+      "build_mem_mb": 20702,
+      "nah": false
+    },
+    {
+      "t": 209.182901293,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 813,
+      "build_cpu_milli": 7186,
+      "build_mem_mb": 17683,
+      "nah": false
+    },
+    {
+      "t": 209.182903698,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 211,
+      "build_cpu_milli": 7788,
+      "build_mem_mb": 20856,
+      "nah": false
+    },
+    {
+      "t": 214.191911581,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 888,
+      "build_cpu_milli": 7081,
+      "build_mem_mb": 17832,
+      "nah": false
+    },
+    {
+      "t": 214.19191426,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 283,
+      "build_cpu_milli": 7716,
+      "build_mem_mb": 20885,
+      "nah": false
+    },
+    {
+      "t": 219.199909517,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1045,
+      "build_cpu_milli": 6952,
+      "build_mem_mb": 17497,
+      "nah": false
+    },
+    {
+      "t": 219.19991216,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 224,
+      "build_cpu_milli": 7775,
+      "build_mem_mb": 20898,
+      "nah": false
+    },
+    {
+      "t": 224.205904361,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 876,
+      "build_cpu_milli": 7123,
+      "build_mem_mb": 17889,
+      "nah": false
+    },
+    {
+      "t": 224.205907318,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 211,
+      "build_cpu_milli": 7788,
+      "build_mem_mb": 20995,
+      "nah": false
+    },
+    {
+      "t": 229.210796527,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1092,
+      "build_cpu_milli": 6907,
+      "build_mem_mb": 17659,
+      "nah": false
+    },
+    {
+      "t": 229.210799301,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 299,
+      "build_cpu_milli": 7700,
+      "build_mem_mb": 21080,
+      "nah": false
+    },
+    {
+      "t": 234.216813753,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 893,
+      "build_cpu_milli": 7106,
+      "build_mem_mb": 17635,
+      "nah": false
+    },
+    {
+      "t": 234.216816257,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 215,
+      "build_cpu_milli": 7784,
+      "build_mem_mb": 21179,
+      "nah": false
+    },
+    {
+      "t": 239.226380192,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1004,
+      "build_cpu_milli": 6993,
+      "build_mem_mb": 18125,
+      "nah": false
+    },
+    {
+      "t": 239.226382797,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 202,
+      "build_cpu_milli": 7797,
+      "build_mem_mb": 21278,
+      "nah": false
+    },
+    {
+      "t": 244.230913495,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 987,
+      "build_cpu_milli": 7010,
+      "build_mem_mb": 18000,
+      "nah": false
+    },
+    {
+      "t": 244.230916194,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 360,
+      "build_cpu_milli": 7639,
+      "build_mem_mb": 21316,
+      "nah": false
+    },
+    {
+      "t": 249.24191879,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 963,
+      "build_cpu_milli": 7034,
+      "build_mem_mb": 18058,
+      "nah": false
+    },
+    {
+      "t": 249.241921127,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 305,
+      "build_cpu_milli": 7694,
+      "build_mem_mb": 21467,
+      "nah": false
+    },
+    {
+      "t": 254.245903205,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 924,
+      "build_cpu_milli": 7075,
+      "build_mem_mb": 18115,
+      "nah": false
+    },
+    {
+      "t": 254.24590584,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 205,
+      "build_cpu_milli": 7794,
+      "build_mem_mb": 21401,
+      "nah": false
+    },
+    {
+      "t": 259.248742737,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 946,
+      "build_cpu_milli": 7053,
+      "build_mem_mb": 17949,
+      "nah": false
+    },
+    {
+      "t": 259.24874549,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 273,
+      "build_cpu_milli": 7726,
+      "build_mem_mb": 21496,
+      "nah": false
+    },
+    {
+      "t": 264.257909212,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1095,
+      "build_cpu_milli": 6902,
+      "build_mem_mb": 18080,
+      "nah": false
+    },
+    {
+      "t": 264.257911967,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 172,
+      "build_cpu_milli": 7827,
+      "build_mem_mb": 21615,
+      "nah": false
+    },
+    {
+      "t": 269.264326855,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 913,
+      "build_cpu_milli": 7086,
+      "build_mem_mb": 18399,
+      "nah": false
+    },
+    {
+      "t": 269.264329381,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 219,
+      "build_cpu_milli": 7780,
+      "build_mem_mb": 21790,
+      "nah": false
+    },
+    {
+      "t": 273.371936651,
+      "kind": "ended",
+      "node": 5,
+      "on": 1,
+      "ticket": 11,
+      "ended": "ok"
+    },
+    {
+      "t": 273.371936651,
+      "kind": "done",
+      "node": 5,
+      "ok": true
+    },
+    {
+      "t": 273.376026931,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1001,
+      "build_cpu_milli": 6998,
+      "build_mem_mb": 18295,
+      "nah": false
+    },
+    {
+      "t": 278.383081812,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1131,
+      "build_cpu_milli": 6864,
+      "build_mem_mb": 18305,
+      "nah": false
+    },
+    {
+      "t": 278.383084329,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 334,
+      "build_cpu_milli": 7665,
+      "build_mem_mb": 21413,
+      "nah": false
+    },
+    {
+      "t": 283.390907923,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1440,
+      "build_cpu_milli": 6470,
+      "build_mem_mb": 18439,
+      "nah": false
+    },
+    {
+      "t": 283.390910277,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 269,
+      "build_cpu_milli": 7730,
+      "build_mem_mb": 21304,
+      "nah": false
+    },
+    {
+      "t": 288.393901901,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 834,
+      "build_cpu_milli": 7163,
+      "build_mem_mb": 18485,
+      "nah": false
+    },
+    {
+      "t": 288.39390469,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 173,
+      "build_cpu_milli": 7826,
+      "build_mem_mb": 21368,
+      "nah": false
+    },
+    {
+      "t": 293.396902671,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 942,
+      "build_cpu_milli": 7057,
+      "build_mem_mb": 18258,
+      "nah": false
+    },
+    {
+      "t": 293.396905212,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 282,
+      "build_cpu_milli": 7717,
+      "build_mem_mb": 21509,
+      "nah": false
+    },
+    {
+      "t": 298.405233042,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 796,
+      "build_cpu_milli": 7203,
+      "build_mem_mb": 18187,
+      "nah": false
+    },
+    {
+      "t": 298.405235808,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 185,
+      "build_cpu_milli": 7814,
+      "build_mem_mb": 21481,
+      "nah": false
+    },
+    {
+      "t": 303.414907306,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 890,
+      "build_cpu_milli": 7109,
+      "build_mem_mb": 18429,
+      "nah": false
+    },
+    {
+      "t": 303.414909909,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 184,
+      "build_cpu_milli": 7815,
+      "build_mem_mb": 21639,
+      "nah": false
+    },
+    {
+      "t": 308.427381264,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1089,
+      "build_cpu_milli": 6908,
+      "build_mem_mb": 18313,
+      "nah": false
+    },
+    {
+      "t": 308.427384,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 319,
+      "build_cpu_milli": 7680,
+      "build_mem_mb": 21681,
+      "nah": false
+    },
+    {
+      "t": 313.432361171,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1015,
+      "build_cpu_milli": 6984,
+      "build_mem_mb": 18552,
+      "nah": false
+    },
+    {
+      "t": 313.432363858,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 285,
+      "build_cpu_milli": 7710,
+      "build_mem_mb": 21836,
+      "nah": false
+    },
+    {
+      "t": 318.438909102,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 840,
+      "build_cpu_milli": 7159,
+      "build_mem_mb": 18176,
+      "nah": false
+    },
+    {
+      "t": 318.438911536,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 174,
+      "build_cpu_milli": 7825,
+      "build_mem_mb": 21763,
+      "nah": false
+    },
+    {
+      "t": 323.44683639,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 848,
+      "build_cpu_milli": 7151,
+      "build_mem_mb": 18544,
+      "nah": false
+    },
+    {
+      "t": 323.446838823,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 268,
+      "build_cpu_milli": 7731,
+      "build_mem_mb": 21839,
+      "nah": false
+    },
+    {
+      "t": 328.454836153,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1032,
+      "build_cpu_milli": 6961,
+      "build_mem_mb": 17916,
+      "nah": false
+    },
+    {
+      "t": 328.454838794,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 166,
+      "build_cpu_milli": 7831,
+      "build_mem_mb": 21984,
+      "nah": false
+    },
+    {
+      "t": 332.650943927,
+      "kind": "ended",
+      "node": 3,
+      "on": 1,
+      "ticket": 3,
+      "ended": "ok"
+    },
+    {
+      "t": 332.650943927,
+      "kind": "done",
+      "node": 3,
+      "ok": true
+    },
+    {
+      "t": 332.654257278,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 732,
+      "build_cpu_milli": 7267,
+      "build_mem_mb": 18237,
+      "nah": false
+    },
+    {
+      "t": 332.654259465,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 164,
+      "build_cpu_milli": 7829,
+      "build_mem_mb": 21373,
+      "nah": false
+    },
+    {
+      "t": 337.660769843,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1092,
+      "build_cpu_milli": 6907,
+      "build_mem_mb": 18500,
+      "nah": false
+    },
+    {
+      "t": 337.660772865,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 483,
+      "build_cpu_milli": 7511,
+      "build_mem_mb": 20024,
+      "nah": false
+    },
+    {
+      "t": 342.663906719,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 855,
+      "build_cpu_milli": 7142,
+      "build_mem_mb": 17903,
+      "nah": false
+    },
+    {
+      "t": 342.663909241,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 227,
+      "build_cpu_milli": 7770,
+      "build_mem_mb": 19989,
+      "nah": false
+    },
+    {
+      "t": 347.666927701,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 814,
+      "build_cpu_milli": 7177,
+      "build_mem_mb": 18500,
+      "nah": false
+    },
+    {
+      "t": 347.666930467,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 150,
+      "build_cpu_milli": 7818,
+      "build_mem_mb": 19930,
+      "nah": false
+    },
+    {
+      "t": 352.669696385,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1033,
+      "build_cpu_milli": 6964,
+      "build_mem_mb": 18278,
+      "nah": false
+    },
+    {
+      "t": 352.669699191,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 295,
+      "build_cpu_milli": 7689,
+      "build_mem_mb": 20013,
+      "nah": false
+    },
+    {
+      "t": 357.672900868,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 773,
+      "build_cpu_milli": 7155,
+      "build_mem_mb": 18811,
+      "nah": false
+    },
+    {
+      "t": 357.672903363,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 167,
+      "build_cpu_milli": 7830,
+      "build_mem_mb": 20076,
+      "nah": false
+    },
+    {
+      "t": 362.675337517,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 914,
+      "build_cpu_milli": 7085,
+      "build_mem_mb": 18830,
+      "nah": false
+    },
+    {
+      "t": 362.675340002,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 192,
+      "build_cpu_milli": 7759,
+      "build_mem_mb": 20053,
+      "nah": false
+    },
+    {
+      "t": 367.67804717,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1745,
+      "build_cpu_milli": 5121,
+      "build_mem_mb": 18705,
+      "nah": false
+    },
+    {
+      "t": 367.678049425,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 258,
+      "build_cpu_milli": 7717,
+      "build_mem_mb": 20085,
+      "nah": false
+    },
+    {
+      "t": 372.680730396,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1999,
+      "build_cpu_milli": 3710,
+      "build_mem_mb": 19121,
+      "nah": false
+    },
+    {
+      "t": 372.680733183,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 292,
+      "build_cpu_milli": 7695,
+      "build_mem_mb": 20061,
+      "nah": false
+    },
+    {
+      "t": 377.683938955,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 2196,
+      "build_cpu_milli": 3273,
+      "build_mem_mb": 18881,
+      "nah": false
+    },
+    {
+      "t": 377.683941469,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 138,
+      "build_cpu_milli": 7838,
+      "build_mem_mb": 20133,
+      "nah": false
+    },
+    {
+      "t": 382.686512877,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1527,
+      "build_cpu_milli": 4437,
+      "build_mem_mb": 18983,
+      "nah": false
+    },
+    {
+      "t": 382.686515351,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 281,
+      "build_cpu_milli": 7710,
+      "build_mem_mb": 20206,
+      "nah": false
+    },
+    {
+      "t": 387.689322131,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1313,
+      "build_cpu_milli": 3923,
+      "build_mem_mb": 19262,
+      "nah": false
+    },
+    {
+      "t": 387.68932435,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 120,
+      "build_cpu_milli": 7877,
+      "build_mem_mb": 20159,
+      "nah": false
+    },
+    {
+      "t": 392.692902897,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1235,
+      "build_cpu_milli": 5794,
+      "build_mem_mb": 19419,
+      "nah": false
+    },
+    {
+      "t": 392.692905399,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 155,
+      "build_cpu_milli": 7842,
+      "build_mem_mb": 20182,
+      "nah": false
+    },
+    {
+      "t": 397.695907656,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1104,
+      "build_cpu_milli": 6863,
+      "build_mem_mb": 19071,
+      "nah": false
+    },
+    {
+      "t": 397.695909819,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 250,
+      "build_cpu_milli": 7743,
+      "build_mem_mb": 20238,
+      "nah": false
+    },
+    {
+      "t": 402.701961679,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 964,
+      "build_cpu_milli": 7009,
+      "build_mem_mb": 19878,
+      "nah": false
+    },
+    {
+      "t": 402.701964842,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 156,
+      "build_cpu_milli": 7836,
+      "build_mem_mb": 20219,
+      "nah": false
+    },
+    {
+      "t": 407.704914829,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1451,
+      "build_cpu_milli": 6409,
+      "build_mem_mb": 19434,
+      "nah": false
+    },
+    {
+      "t": 407.704917464,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 163,
+      "build_cpu_milli": 7802,
+      "build_mem_mb": 20202,
+      "nah": false
+    },
+    {
+      "t": 412.709923312,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1148,
+      "build_cpu_milli": 6754,
+      "build_mem_mb": 19808,
+      "nah": false
+    },
+    {
+      "t": 412.709925661,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 267,
+      "build_cpu_milli": 7711,
+      "build_mem_mb": 20322,
+      "nah": false
+    },
+    {
+      "t": 417.717907125,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1490,
+      "build_cpu_milli": 6507,
+      "build_mem_mb": 19539,
+      "nah": false
+    },
+    {
+      "t": 417.71790991,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 176,
+      "build_cpu_milli": 7821,
+      "build_mem_mb": 20358,
+      "nah": false
+    },
+    {
+      "t": 422.735599046,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 668,
+      "build_cpu_milli": 7331,
+      "build_mem_mb": 19581,
+      "nah": false
+    },
+    {
+      "t": 422.73560146,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 201,
+      "build_cpu_milli": 7780,
+      "build_mem_mb": 20351,
+      "nah": false
+    },
+    {
+      "t": 427.738521888,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 970,
+      "build_cpu_milli": 7029,
+      "build_mem_mb": 19776,
+      "nah": false
+    },
+    {
+      "t": 427.738524544,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 313,
+      "build_cpu_milli": 7682,
+      "build_mem_mb": 20382,
+      "nah": false
+    },
+    {
+      "t": 432.745321221,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1026,
+      "build_cpu_milli": 6971,
+      "build_mem_mb": 19547,
+      "nah": false
+    },
+    {
+      "t": 432.745323827,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 194,
+      "build_cpu_milli": 7805,
+      "build_mem_mb": 20381,
+      "nah": false
+    },
+    {
+      "t": 437.74843958,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1465,
+      "build_cpu_milli": 6383,
+      "build_mem_mb": 19535,
+      "nah": false
+    },
+    {
+      "t": 437.748442328,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 166,
+      "build_cpu_milli": 7831,
+      "build_mem_mb": 20406,
+      "nah": false
+    },
+    {
+      "t": 442.751853391,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 982,
+      "build_cpu_milli": 6614,
+      "build_mem_mb": 20067,
+      "nah": false
+    },
+    {
+      "t": 442.751856048,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 234,
+      "build_cpu_milli": 7761,
+      "build_mem_mb": 20418,
+      "nah": false
+    },
+    {
+      "t": 447.760047285,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 667,
+      "build_cpu_milli": 7328,
+      "build_mem_mb": 19659,
+      "nah": false
+    },
+    {
+      "t": 447.760049856,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 160,
+      "build_cpu_milli": 7824,
+      "build_mem_mb": 20468,
+      "nah": false
+    },
+    {
+      "t": 452.762783785,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 606,
+      "build_cpu_milli": 7391,
+      "build_mem_mb": 19981,
+      "nah": false
+    },
+    {
+      "t": 452.762786349,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 127,
+      "build_cpu_milli": 7870,
+      "build_mem_mb": 20464,
+      "nah": false
+    },
+    {
+      "t": 457.777262818,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1010,
+      "build_cpu_milli": 6983,
+      "build_mem_mb": 20221,
+      "nah": false
+    },
+    {
+      "t": 462.780798918,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 993,
+      "build_cpu_milli": 7000,
+      "build_mem_mb": 19725,
+      "nah": false
+    },
+    {
+      "t": 462.780801386,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 250,
+      "build_cpu_milli": 7749,
+      "build_mem_mb": 20497,
+      "nah": false
+    },
+    {
+      "t": 467.786918088,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 686,
+      "build_cpu_milli": 7309,
+      "build_mem_mb": 20218,
+      "nah": false
+    },
+    {
+      "t": 467.786920466,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 164,
+      "build_cpu_milli": 7835,
+      "build_mem_mb": 20506,
+      "nah": false
+    },
+    {
+      "t": 472.800216031,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 798,
+      "build_cpu_milli": 7199,
+      "build_mem_mb": 20131,
+      "nah": false
+    },
+    {
+      "t": 472.80021844,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 160,
+      "build_cpu_milli": 7839,
+      "build_mem_mb": 20500,
+      "nah": false
+    },
+    {
+      "t": 477.802672424,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 932,
+      "build_cpu_milli": 7061,
+      "build_mem_mb": 20414,
+      "nah": false
+    },
+    {
+      "t": 477.802674623,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 266,
+      "build_cpu_milli": 7729,
+      "build_mem_mb": 20538,
+      "nah": false
+    },
+    {
+      "t": 482.806609873,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 959,
+      "build_cpu_milli": 7040,
+      "build_mem_mb": 19616,
+      "nah": false
+    },
+    {
+      "t": 482.806612198,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 178,
+      "build_cpu_milli": 7811,
+      "build_mem_mb": 20477,
+      "nah": false
+    },
+    {
+      "t": 487.812288465,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1217,
+      "build_cpu_milli": 6780,
+      "build_mem_mb": 19256,
+      "nah": false
+    },
+    {
+      "t": 487.812290874,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 197,
+      "build_cpu_milli": 7779,
+      "build_mem_mb": 20501,
+      "nah": false
+    },
+    {
+      "t": 492.815751553,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1640,
+      "build_cpu_milli": 6143,
+      "build_mem_mb": 19038,
+      "nah": false
+    },
+    {
+      "t": 492.815753447,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 327,
+      "build_cpu_milli": 7662,
+      "build_mem_mb": 20524,
+      "nah": false
+    },
+    {
+      "t": 497.818907823,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1531,
+      "build_cpu_milli": 5140,
+      "build_mem_mb": 19874,
+      "nah": false
+    },
+    {
+      "t": 497.818912492,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 188,
+      "build_cpu_milli": 7811,
+      "build_mem_mb": 20539,
+      "nah": false
+    },
+    {
+      "t": 502.82154929,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1293,
+      "build_cpu_milli": 4866,
+      "build_mem_mb": 19967,
+      "nah": false
+    },
+    {
+      "t": 502.821552517,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 165,
+      "build_cpu_milli": 7832,
+      "build_mem_mb": 20569,
+      "nah": false
+    },
+    {
+      "t": 507.824635688,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1380,
+      "build_cpu_milli": 2311,
+      "build_mem_mb": 20818,
+      "nah": false
+    },
+    {
+      "t": 507.824643035,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 237,
+      "build_cpu_milli": 7760,
+      "build_mem_mb": 20577,
+      "nah": false
+    },
+    {
+      "t": 512.827133038,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1684,
+      "build_cpu_milli": 2472,
+      "build_mem_mb": 20746,
+      "nah": false
+    },
+    {
+      "t": 512.827134789,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 174,
+      "build_cpu_milli": 7823,
+      "build_mem_mb": 20583,
+      "nah": false
+    },
+    {
+      "t": 517.828857288,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1817,
+      "build_cpu_milli": 1297,
+      "build_mem_mb": 20895,
+      "nah": false
+    },
+    {
+      "t": 517.828859397,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 146,
+      "build_cpu_milli": 7853,
+      "build_mem_mb": 20467,
+      "nah": false
+    },
+    {
+      "t": 522.831213116,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1609,
+      "build_cpu_milli": 1994,
+      "build_mem_mb": 20769,
+      "nah": false
+    },
+    {
+      "t": 522.831215172,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 225,
+      "build_cpu_milli": 7768,
+      "build_mem_mb": 20496,
+      "nah": false
+    },
+    {
+      "t": 527.833902582,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 2050,
+      "build_cpu_milli": 2009,
+      "build_mem_mb": 21237,
+      "nah": false
+    },
+    {
+      "t": 527.833904974,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 167,
+      "build_cpu_milli": 7805,
+      "build_mem_mb": 20588,
+      "nah": false
+    },
+    {
+      "t": 532.836230322,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 2086,
+      "build_cpu_milli": 3071,
+      "build_mem_mb": 21121,
+      "nah": false
+    },
+    {
+      "t": 532.836232892,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 174,
+      "build_cpu_milli": 7821,
+      "build_mem_mb": 20575,
+      "nah": false
+    },
+    {
+      "t": 537.838685921,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1739,
+      "build_cpu_milli": 241,
+      "build_mem_mb": 21174,
+      "nah": false
+    },
+    {
+      "t": 537.838687772,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 222,
+      "build_cpu_milli": 7777,
+      "build_mem_mb": 20639,
+      "nah": false
+    },
+    {
+      "t": 542.84070703,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1660,
+      "build_cpu_milli": 1120,
+      "build_mem_mb": 21135,
+      "nah": false
+    },
+    {
+      "t": 542.84070935,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 158,
+      "build_cpu_milli": 7833,
+      "build_mem_mb": 20639,
+      "nah": false
+    },
+    {
+      "t": 547.842644358,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1351,
+      "build_cpu_milli": 1755,
+      "build_mem_mb": 21239,
+      "nah": false
+    },
+    {
+      "t": 547.842646504,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 202,
+      "build_cpu_milli": 7787,
+      "build_mem_mb": 20646,
+      "nah": false
+    },
+    {
+      "t": 552.844904965,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1376,
+      "build_cpu_milli": 1009,
+      "build_mem_mb": 21868,
+      "nah": false
+    },
+    {
+      "t": 552.844907603,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 383,
+      "build_cpu_milli": 7577,
+      "build_mem_mb": 20684,
+      "nah": false
+    },
+    {
+      "t": 557.848389787,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1254,
+      "build_cpu_milli": 6342,
+      "build_mem_mb": 21820,
+      "nah": false
+    },
+    {
+      "t": 557.848392816,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 139,
+      "build_cpu_milli": 7852,
+      "build_mem_mb": 20701,
+      "nah": false
+    },
+    {
+      "t": 562.854018098,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1679,
+      "build_cpu_milli": 6312,
+      "build_mem_mb": 20878,
+      "nah": false
+    },
+    {
+      "t": 562.854020655,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 162,
+      "build_cpu_milli": 7798,
+      "build_mem_mb": 20719,
+      "nah": false
+    },
+    {
+      "t": 567.856784433,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1309,
+      "build_cpu_milli": 6688,
+      "build_mem_mb": 20719,
+      "nah": false
+    },
+    {
+      "t": 567.856786711,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 262,
+      "build_cpu_milli": 7722,
+      "build_mem_mb": 20727,
+      "nah": false
+    },
+    {
+      "t": 572.860850929,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1179,
+      "build_cpu_milli": 6818,
+      "build_mem_mb": 21594,
+      "nah": false
+    },
+    {
+      "t": 572.860853514,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 126,
+      "build_cpu_milli": 7845,
+      "build_mem_mb": 20748,
+      "nah": false
+    },
+    {
+      "t": 577.863646056,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1109,
+      "build_cpu_milli": 6886,
+      "build_mem_mb": 21680,
+      "nah": false
+    },
+    {
+      "t": 577.863648709,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 168,
+      "build_cpu_milli": 7794,
+      "build_mem_mb": 20790,
+      "nah": false
+    },
+    {
+      "t": 582.868649515,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1047,
+      "build_cpu_milli": 6952,
+      "build_mem_mb": 21379,
+      "nah": false
+    },
+    {
+      "t": 582.868651933,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 146,
+      "build_cpu_milli": 3662,
+      "build_mem_mb": 20803,
+      "nah": false
+    },
+    {
+      "t": 587.871244224,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1043,
+      "build_cpu_milli": 6955,
+      "build_mem_mb": 21680,
+      "nah": false
+    },
+    {
+      "t": 587.871246544,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 66,
+      "build_cpu_milli": 5140,
+      "build_mem_mb": 20791,
+      "nah": false
+    },
+    {
+      "t": 592.876909584,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1576,
+      "build_cpu_milli": 6423,
+      "build_mem_mb": 21601,
+      "nah": false
+    },
+    {
+      "t": 592.876911953,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 134,
+      "build_cpu_milli": 7837,
+      "build_mem_mb": 20801,
+      "nah": false
+    },
+    {
+      "t": 597.879902834,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1510,
+      "build_cpu_milli": 6489,
+      "build_mem_mb": 21371,
+      "nah": false
+    },
+    {
+      "t": 597.879905309,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 158,
+      "build_cpu_milli": 6229,
+      "build_mem_mb": 20822,
+      "nah": false
+    },
+    {
+      "t": 602.883907771,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1516,
+      "build_cpu_milli": 6483,
+      "build_mem_mb": 21134,
+      "nah": false
+    },
+    {
+      "t": 602.883910343,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 184,
+      "build_cpu_milli": 7807,
+      "build_mem_mb": 20849,
+      "nah": false
+    },
+    {
+      "t": 607.886941316,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1427,
+      "build_cpu_milli": 6570,
+      "build_mem_mb": 20428,
+      "nah": false
+    },
+    {
+      "t": 607.886943505,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 155,
+      "build_cpu_milli": 7404,
+      "build_mem_mb": 20857,
+      "nah": false
+    },
+    {
+      "t": 612.889913577,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 171,
+      "build_cpu_milli": 1768,
+      "build_mem_mb": 20852,
+      "nah": false
+    },
+    {
+      "t": 617.892686762,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1331,
+      "build_cpu_milli": 6668,
+      "build_mem_mb": 21559,
+      "nah": false
+    },
+    {
+      "t": 617.892689041,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 26,
+      "build_cpu_milli": 994,
+      "build_mem_mb": 20854,
+      "nah": false
+    },
+    {
+      "t": 622.895752705,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1455,
+      "build_cpu_milli": 6544,
+      "build_mem_mb": 20770,
+      "nah": false
+    },
+    {
+      "t": 622.895755274,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 21,
+      "build_cpu_milli": 996,
+      "build_mem_mb": 20857,
+      "nah": false
+    },
+    {
+      "t": 627.898908559,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1259,
+      "build_cpu_milli": 6738,
+      "build_mem_mb": 20922,
+      "nah": false
+    },
+    {
+      "t": 627.898911062,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 65,
+      "build_cpu_milli": 995,
+      "build_mem_mb": 20857,
+      "nah": false
+    },
+    {
+      "t": 632.901911195,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1148,
+      "build_cpu_milli": 6851,
+      "build_mem_mb": 20864,
+      "nah": false
+    },
+    {
+      "t": 632.901913939,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 22,
+      "build_cpu_milli": 995,
+      "build_mem_mb": 20859,
+      "nah": false
+    },
+    {
+      "t": 637.904764703,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 976,
+      "build_cpu_milli": 7021,
+      "build_mem_mb": 20312,
+      "nah": false
+    },
+    {
+      "t": 637.904766972,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 18,
+      "build_cpu_milli": 996,
+      "build_mem_mb": 20827,
+      "nah": false
+    },
+    {
+      "t": 642.907769764,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 751,
+      "build_cpu_milli": 7246,
+      "build_mem_mb": 20578,
+      "nah": false
+    },
+    {
+      "t": 642.907772519,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 71,
+      "build_cpu_milli": 995,
+      "build_mem_mb": 20839,
+      "nah": false
+    },
+    {
+      "t": 647.910907109,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 627,
+      "build_cpu_milli": 7372,
+      "build_mem_mb": 20753,
+      "nah": false
+    },
+    {
+      "t": 647.910909732,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 22,
+      "build_cpu_milli": 998,
+      "build_mem_mb": 20852,
+      "nah": false
+    },
+    {
+      "t": 652.913758041,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 672,
+      "build_cpu_milli": 7323,
+      "build_mem_mb": 20910,
+      "nah": false
+    },
+    {
+      "t": 652.913760685,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 36,
+      "build_cpu_milli": 996,
+      "build_mem_mb": 20856,
+      "nah": false
+    },
+    {
+      "t": 657.925022594,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 759,
+      "build_cpu_milli": 7240,
+      "build_mem_mb": 20016,
+      "nah": false
+    },
+    {
+      "t": 657.925024993,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 74,
+      "build_cpu_milli": 994,
+      "build_mem_mb": 20858,
+      "nah": false
+    },
+    {
+      "t": 662.927905679,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 686,
+      "build_cpu_milli": 7309,
+      "build_mem_mb": 20145,
+      "nah": false
+    },
+    {
+      "t": 662.92790773,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 40,
+      "build_cpu_milli": 997,
+      "build_mem_mb": 20859,
+      "nah": false
+    },
+    {
+      "t": 667.933906145,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 634,
+      "build_cpu_milli": 7365,
+      "build_mem_mb": 20719,
+      "nah": false
+    },
+    {
+      "t": 667.933908675,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 17,
+      "build_cpu_milli": 996,
+      "build_mem_mb": 20860,
+      "nah": false
+    },
+    {
+      "t": 672.936906689,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 776,
+      "build_cpu_milli": 7223,
+      "build_mem_mb": 20749,
+      "nah": false
+    },
+    {
+      "t": 672.936909171,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 121,
+      "build_cpu_milli": 1267,
+      "build_mem_mb": 20855,
+      "nah": false
+    },
+    {
+      "t": 677.943624943,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 672,
+      "build_cpu_milli": 7321,
+      "build_mem_mb": 20368,
+      "nah": false
+    },
+    {
+      "t": 677.943627436,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 110,
+      "build_cpu_milli": 7495,
+      "build_mem_mb": 20847,
+      "nah": false
+    },
+    {
+      "t": 682.949491903,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 795,
+      "build_cpu_milli": 7204,
+      "build_mem_mb": 20997,
+      "nah": false
+    },
+    {
+      "t": 682.949494358,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 161,
+      "build_cpu_milli": 2021,
+      "build_mem_mb": 20876,
+      "nah": false
+    },
+    {
+      "t": 687.952905166,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 932,
+      "build_cpu_milli": 7061,
+      "build_mem_mb": 20581,
+      "nah": false
+    },
+    {
+      "t": 687.952907579,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 179,
+      "build_cpu_milli": 7031,
+      "build_mem_mb": 20862,
+      "nah": false
+    },
+    {
+      "t": 692.95590345,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1009,
+      "build_cpu_milli": 6988,
+      "build_mem_mb": 20467,
+      "nah": false
+    },
+    {
+      "t": 692.955905861,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 34,
+      "build_cpu_milli": 1325,
+      "build_mem_mb": 20813,
+      "nah": false
+    },
+    {
+      "t": 697.958910828,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 629,
+      "build_cpu_milli": 7368,
+      "build_mem_mb": 20616,
+      "nah": false
+    },
+    {
+      "t": 697.958914034,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 18,
+      "build_cpu_milli": 998,
+      "build_mem_mb": 20790,
+      "nah": false
+    },
+    {
+      "t": 702.971001972,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 957,
+      "build_cpu_milli": 7042,
+      "build_mem_mb": 20455,
+      "nah": false
+    },
+    {
+      "t": 702.971004367,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 72,
+      "build_cpu_milli": 999,
+      "build_mem_mb": 20792,
+      "nah": false
+    },
+    {
+      "t": 707.973858338,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 666,
+      "build_cpu_milli": 7331,
+      "build_mem_mb": 20298,
+      "nah": false
+    },
+    {
+      "t": 707.973860974,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 21,
+      "build_cpu_milli": 999,
+      "build_mem_mb": 20850,
+      "nah": false
+    },
+    {
+      "t": 712.976714674,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 692,
+      "build_cpu_milli": 7305,
+      "build_mem_mb": 20233,
+      "nah": false
+    },
+    {
+      "t": 712.976717282,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 24,
+      "build_cpu_milli": 1000,
+      "build_mem_mb": 20886,
+      "nah": false
+    },
+    {
+      "t": 717.98593187,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 732,
+      "build_cpu_milli": 7267,
+      "build_mem_mb": 20645,
+      "nah": false
+    },
+    {
+      "t": 717.985934604,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 13,
+      "build_cpu_milli": 1000,
+      "build_mem_mb": 20870,
+      "nah": false
+    },
+    {
+      "t": 722.996353528,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 647,
+      "build_cpu_milli": 7350,
+      "build_mem_mb": 20547,
+      "nah": false
+    },
+    {
+      "t": 722.996355868,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 80,
+      "build_cpu_milli": 999,
+      "build_mem_mb": 20870,
+      "nah": false
+    },
+    {
+      "t": 727.999234342,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 563,
+      "build_cpu_milli": 7434,
+      "build_mem_mb": 20675,
+      "nah": false
+    },
+    {
+      "t": 727.999236869,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 19,
+      "build_cpu_milli": 999,
+      "build_mem_mb": 20918,
+      "nah": false
+    },
+    {
+      "t": 733.001916003,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 662,
+      "build_cpu_milli": 7337,
+      "build_mem_mb": 20514,
+      "nah": false
+    },
+    {
+      "t": 733.001918707,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 72,
+      "build_cpu_milli": 997,
+      "build_mem_mb": 20941,
+      "nah": false
+    },
+    {
+      "t": 738.004926463,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 798,
+      "build_cpu_milli": 7135,
+      "build_mem_mb": 20405,
+      "nah": false
+    },
+    {
+      "t": 738.004929359,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 81,
+      "build_cpu_milli": 995,
+      "build_mem_mb": 20945,
+      "nah": false
+    },
+    {
+      "t": 743.009906365,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 853,
+      "build_cpu_milli": 7144,
+      "build_mem_mb": 20656,
+      "nah": false
+    },
+    {
+      "t": 743.009908798,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 26,
+      "build_cpu_milli": 997,
+      "build_mem_mb": 20953,
+      "nah": false
+    },
+    {
+      "t": 748.012909902,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1554,
+      "build_cpu_milli": 6445,
+      "build_mem_mb": 20343,
+      "nah": false
+    },
+    {
+      "t": 748.012912302,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 23,
+      "build_cpu_milli": 996,
+      "build_mem_mb": 20954,
+      "nah": false
+    },
+    {
+      "t": 753.015907116,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 748,
+      "build_cpu_milli": 7251,
+      "build_mem_mb": 20756,
+      "nah": false
+    },
+    {
+      "t": 753.015910003,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 82,
+      "build_cpu_milli": 994,
+      "build_mem_mb": 20819,
+      "nah": false
+    },
+    {
+      "t": 758.018909506,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 585,
+      "build_cpu_milli": 7410,
+      "build_mem_mb": 20433,
+      "nah": false
+    },
+    {
+      "t": 758.018912334,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 116,
+      "build_cpu_milli": 994,
+      "build_mem_mb": 20772,
+      "nah": false
+    },
+    {
+      "t": 763.021577833,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 601,
+      "build_cpu_milli": 7394,
+      "build_mem_mb": 20733,
+      "nah": false
+    },
+    {
+      "t": 763.021580125,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 22,
+      "build_cpu_milli": 1478,
+      "build_mem_mb": 20842,
+      "nah": false
+    },
+    {
+      "t": 768.034024151,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 597,
+      "build_cpu_milli": 7402,
+      "build_mem_mb": 20697,
+      "nah": false
+    },
+    {
+      "t": 768.034026873,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 147,
+      "build_cpu_milli": 5781,
+      "build_mem_mb": 20882,
+      "nah": false
+    },
+    {
+      "t": 773.036531848,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 546,
+      "build_cpu_milli": 7451,
+      "build_mem_mb": 19942,
+      "nah": false
+    },
+    {
+      "t": 773.036534444,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 127,
+      "build_cpu_milli": 7841,
+      "build_mem_mb": 20913,
+      "nah": false
+    },
+    {
+      "t": 778.039911246,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 689,
+      "build_cpu_milli": 7306,
+      "build_mem_mb": 20440,
+      "nah": false
+    },
+    {
+      "t": 778.039913988,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 89,
+      "build_cpu_milli": 7857,
+      "build_mem_mb": 20948,
+      "nah": false
+    },
+    {
+      "t": 783.042754597,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 595,
+      "build_cpu_milli": 7404,
+      "build_mem_mb": 20740,
+      "nah": false
+    },
+    {
+      "t": 783.042757149,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 276,
+      "build_cpu_milli": 7676,
+      "build_mem_mb": 20935,
+      "nah": false
+    },
+    {
+      "t": 788.04580374,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 734,
+      "build_cpu_milli": 7263,
+      "build_mem_mb": 20736,
+      "nah": false
+    },
+    {
+      "t": 788.045806345,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 144,
+      "build_cpu_milli": 7798,
+      "build_mem_mb": 20953,
+      "nah": false
+    },
+    {
+      "t": 793.048388864,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 754,
+      "build_cpu_milli": 7245,
+      "build_mem_mb": 20752,
+      "nah": false
+    },
+    {
+      "t": 793.048391675,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 183,
+      "build_cpu_milli": 7725,
+      "build_mem_mb": 21001,
+      "nah": false
+    },
+    {
+      "t": 798.050832709,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 705,
+      "build_cpu_milli": 7294,
+      "build_mem_mb": 20451,
+      "nah": false
+    },
+    {
+      "t": 798.050835524,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 187,
+      "build_cpu_milli": 6547,
+      "build_mem_mb": 20942,
+      "nah": false
+    },
+    {
+      "t": 803.053901976,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 525,
+      "build_cpu_milli": 7474,
+      "build_mem_mb": 20978,
+      "nah": false
+    },
+    {
+      "t": 803.053904199,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 82,
+      "build_cpu_milli": 5410,
+      "build_mem_mb": 20949,
+      "nah": false
+    },
+    {
+      "t": 808.056913235,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 582,
+      "build_cpu_milli": 7413,
+      "build_mem_mb": 20527,
+      "nah": false
+    },
+    {
+      "t": 808.056916069,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 49,
+      "build_cpu_milli": 3016,
+      "build_mem_mb": 20952,
+      "nah": false
+    },
+    {
+      "t": 813.059908421,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 821,
+      "build_cpu_milli": 7178,
+      "build_mem_mb": 20644,
+      "nah": false
+    },
+    {
+      "t": 813.059911174,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 132,
+      "build_cpu_milli": 2958,
+      "build_mem_mb": 20939,
+      "nah": false
+    },
+    {
+      "t": 818.065174943,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 646,
+      "build_cpu_milli": 7351,
+      "build_mem_mb": 20716,
+      "nah": false
+    },
+    {
+      "t": 818.065177329,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 40,
+      "build_cpu_milli": 1825,
+      "build_mem_mb": 20948,
+      "nah": false
+    },
+    {
+      "t": 823.068242691,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 850,
+      "build_cpu_milli": 7149,
+      "build_mem_mb": 20697,
+      "nah": false
+    },
+    {
+      "t": 823.068245466,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 61,
+      "build_cpu_milli": 4784,
+      "build_mem_mb": 20926,
+      "nah": false
+    },
+    {
+      "t": 828.076016062,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 641,
+      "build_cpu_milli": 7356,
+      "build_mem_mb": 20354,
+      "nah": false
+    },
+    {
+      "t": 828.076018798,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 195,
+      "build_cpu_milli": 7765,
+      "build_mem_mb": 20932,
+      "nah": false
+    },
+    {
+      "t": 833.078913092,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 738,
+      "build_cpu_milli": 7261,
+      "build_mem_mb": 20834,
+      "nah": false
+    },
+    {
+      "t": 833.078915792,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 153,
+      "build_cpu_milli": 7823,
+      "build_mem_mb": 20918,
+      "nah": false
+    },
+    {
+      "t": 838.081903876,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1647,
+      "build_cpu_milli": 6350,
+      "build_mem_mb": 20659,
+      "nah": false
+    },
+    {
+      "t": 838.081906466,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 121,
+      "build_cpu_milli": 7847,
+      "build_mem_mb": 20921,
+      "nah": false
+    },
+    {
+      "t": 843.084906439,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1309,
+      "build_cpu_milli": 6688,
+      "build_mem_mb": 19855,
+      "nah": false
+    },
+    {
+      "t": 843.084909056,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 253,
+      "build_cpu_milli": 7683,
+      "build_mem_mb": 20927,
+      "nah": false
+    },
+    {
+      "t": 848.087668277,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1131,
+      "build_cpu_milli": 6866,
+      "build_mem_mb": 20267,
+      "nah": false
+    },
+    {
+      "t": 848.0876706,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 235,
+      "build_cpu_milli": 7681,
+      "build_mem_mb": 20953,
+      "nah": false
+    },
+    {
+      "t": 853.097868078,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 844,
+      "build_cpu_milli": 7155,
+      "build_mem_mb": 19832,
+      "nah": false
+    },
+    {
+      "t": 853.097870756,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 104,
+      "build_cpu_milli": 7855,
+      "build_mem_mb": 20968,
+      "nah": false
+    },
+    {
+      "t": 858.10091163,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 648,
+      "build_cpu_milli": 7347,
+      "build_mem_mb": 19096,
+      "nah": false
+    },
+    {
+      "t": 858.100914285,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 246,
+      "build_cpu_milli": 7709,
+      "build_mem_mb": 20993,
+      "nah": false
+    },
+    {
+      "t": 863.103730844,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 671,
+      "build_cpu_milli": 7328,
+      "build_mem_mb": 19810,
+      "nah": false
+    },
+    {
+      "t": 863.103733389,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 118,
+      "build_cpu_milli": 7824,
+      "build_mem_mb": 21013,
+      "nah": false
+    },
+    {
+      "t": 868.106527503,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1052,
+      "build_cpu_milli": 6945,
+      "build_mem_mb": 19436,
+      "nah": false
+    },
+    {
+      "t": 873.10928682,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 721,
+      "build_cpu_milli": 7273,
+      "build_mem_mb": 20079,
+      "nah": false
+    },
+    {
+      "t": 873.109289347,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 107,
+      "build_cpu_milli": 7406,
+      "build_mem_mb": 21029,
+      "nah": false
+    },
+    {
+      "t": 878.111922044,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1593,
+      "build_cpu_milli": 4359,
+      "build_mem_mb": 19961,
+      "nah": false
+    },
+    {
+      "t": 878.111924151,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 176,
+      "build_cpu_milli": 4011,
+      "build_mem_mb": 21039,
+      "nah": false
+    },
+    {
+      "t": 883.113863199,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1480,
+      "build_cpu_milli": 951,
+      "build_mem_mb": 20259,
+      "nah": false
+    },
+    {
+      "t": 883.113864654,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 29,
+      "build_cpu_milli": 1416,
+      "build_mem_mb": 21041,
+      "nah": false
+    },
+    {
+      "t": 888.115593285,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1343,
+      "build_cpu_milli": 398,
+      "build_mem_mb": 20147,
+      "nah": false
+    },
+    {
+      "t": 888.115595102,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 28,
+      "build_cpu_milli": 997,
+      "build_mem_mb": 21025,
+      "nah": false
+    },
+    {
+      "t": 893.117502858,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1306,
+      "build_cpu_milli": 406,
+      "build_mem_mb": 20237,
+      "nah": false
+    },
+    {
+      "t": 893.11750461,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 99,
+      "build_cpu_milli": 2809,
+      "build_mem_mb": 22076,
+      "nah": false
+    },
+    {
+      "t": 898.119326143,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1298,
+      "build_cpu_milli": 372,
+      "build_mem_mb": 18586,
+      "nah": false
+    },
+    {
+      "t": 898.119328384,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 123,
+      "build_cpu_milli": 7627,
+      "build_mem_mb": 22094,
+      "nah": false
+    },
+    {
+      "t": 903.121758166,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1457,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 18996,
+      "nah": false
+    },
+    {
+      "t": 903.121762546,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 103,
+      "build_cpu_milli": 7821,
+      "build_mem_mb": 22103,
+      "nah": false
+    },
+    {
+      "t": 908.127365736,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 275,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 19083,
+      "nah": false
+    },
+    {
+      "t": 908.127367456,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 330,
+      "build_cpu_milli": 7664,
+      "build_mem_mb": 22124,
+      "nah": false
+    },
+    {
+      "t": 913.129337743,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 463,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 19072,
+      "nah": false
+    },
+    {
+      "t": 913.129342133,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 248,
+      "build_cpu_milli": 7698,
+      "build_mem_mb": 21989,
+      "nah": false
+    },
+    {
+      "t": 918.135098082,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 456,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 19071,
+      "nah": false
+    },
+    {
+      "t": 918.135102567,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 137,
+      "build_cpu_milli": 7713,
+      "build_mem_mb": 22086,
+      "nah": false
+    },
+    {
+      "t": 922.227182497,
+      "kind": "ended",
+      "node": 6,
+      "on": 0,
+      "ticket": 0,
+      "ended": "ok"
+    },
+    {
+      "t": 922.227182497,
+      "kind": "done",
+      "node": 6,
+      "ok": true
+    },
+    {
+      "t": 922.227621399,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 332,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 19071,
+      "nah": false
+    },
+    {
+      "t": 922.227623082,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 421,
+      "build_cpu_milli": 7529,
+      "build_mem_mb": 22125,
+      "nah": false
+    },
+    {
+      "t": 927.228601773,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1182,
+      "build_cpu_milli": 59,
+      "build_mem_mb": 17254,
+      "nah": false
+    },
+    {
+      "t": 927.22860337,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 157,
+      "build_cpu_milli": 6809,
+      "build_mem_mb": 22117,
+      "nah": false
+    },
+    {
+      "t": 932.229576631,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1354,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17143,
+      "nah": false
+    },
+    {
+      "t": 932.229578779,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 159,
+      "build_cpu_milli": 7580,
+      "build_mem_mb": 22114,
+      "nah": false
+    },
+    {
+      "t": 937.23071934,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1412,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17395,
+      "nah": false
+    },
+    {
+      "t": 937.230721291,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 154,
+      "build_cpu_milli": 3108,
+      "build_mem_mb": 22120,
+      "nah": false
+    },
+    {
+      "t": 942.231984532,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1131,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17375,
+      "nah": false
+    },
+    {
+      "t": 942.231986127,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 27,
+      "build_cpu_milli": 1330,
+      "build_mem_mb": 22113,
+      "nah": false
+    },
+    {
+      "t": 947.232817635,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1417,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17338,
+      "nah": false
+    },
+    {
+      "t": 947.232819578,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 18,
+      "build_cpu_milli": 1140,
+      "build_mem_mb": 22121,
+      "nah": false
+    },
+    {
+      "t": 952.233868265,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 2926,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17066,
+      "nah": false
+    },
+    {
+      "t": 952.233869956,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 210,
+      "build_cpu_milli": 7247,
+      "build_mem_mb": 22108,
+      "nah": false
+    },
+    {
+      "t": 957.234777586,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 2406,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17082,
+      "nah": false
+    },
+    {
+      "t": 957.234779339,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 123,
+      "build_cpu_milli": 7316,
+      "build_mem_mb": 22127,
+      "nah": false
+    },
+    {
+      "t": 962.235633035,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1745,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17346,
+      "nah": false
+    },
+    {
+      "t": 962.235635463,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 76,
+      "build_cpu_milli": 5673,
+      "build_mem_mb": 22129,
+      "nah": false
+    },
+    {
+      "t": 967.236820635,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1405,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17709,
+      "nah": false
+    },
+    {
+      "t": 967.236822236,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 270,
+      "build_cpu_milli": 7693,
+      "build_mem_mb": 22124,
+      "nah": false
+    },
+    {
+      "t": 972.237800905,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1409,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17677,
+      "nah": false
+    },
+    {
+      "t": 972.237802514,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 154,
+      "build_cpu_milli": 4527,
+      "build_mem_mb": 22138,
+      "nah": false
+    },
+    {
+      "t": 977.238661817,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1320,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17559,
+      "nah": false
+    },
+    {
+      "t": 977.238663791,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 22,
+      "build_cpu_milli": 1218,
+      "build_mem_mb": 22010,
+      "nah": false
+    },
+    {
+      "t": 981.336591833,
+      "kind": "ended",
+      "node": 2,
+      "on": 1,
+      "ticket": 1,
+      "ended": "ok"
+    },
+    {
+      "t": 981.336591833,
+      "kind": "done",
+      "node": 2,
+      "ok": true
+    },
+    {
+      "t": 981.33702925,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1395,
+      "build_cpu_milli": 0,
+      "build_mem_mb": 17581,
+      "nah": false
+    },
+    {
+      "t": 981.337030507,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 211,
+      "build_cpu_milli": 1482,
+      "build_mem_mb": 21241,
+      "nah": false
+    },
+    {
+      "t": 981.33703086,
+      "kind": "place",
+      "node": 0,
+      "on": 0,
+      "terms": [
+        {
+          "on": 0,
+          "wait": 0.0,
+          "ship": 0.04244304,
+          "run": 0.183899917,
+          "harm": 0.0,
+          "slack": 0.0,
+          "risk": 1.5612161612885822,
+          "fits": true
+        },
+        {
+          "on": 1,
+          "wait": 0.0,
+          "ship": 5.2989688,
+          "run": 0.949,
+          "harm": 0.0,
+          "slack": 0.0,
+          "risk": 2.1617762380927275,
+          "fits": true
+        }
+      ]
+    },
+    {
+      "t": 981.33870017,
+      "kind": "start",
+      "node": 0,
+      "on": 0,
+      "ticket": 12,
+      "raced": false,
+      "cores": 8,
+      "est": {
+        "duration": 0.333152024,
+        "cpu_milli": 556,
+        "mem_mb": 64,
+        "lane": "cpu",
+        "source": "here:exact"
+      },
+      "ram_mb": 64
+    },
+    {
+      "t": 986.338819654,
+      "kind": "reading",
+      "on": 0,
+      "owner_cpu_milli": 1591,
+      "build_cpu_milli": 31,
+      "build_mem_mb": 17666,
+      "nah": false
+    },
+    {
+      "t": 986.338821335,
+      "kind": "reading",
+      "on": 1,
+      "owner_cpu_milli": 339,
+      "build_cpu_milli": 376,
+      "build_mem_mb": 18091,
+      "nah": false
+    },
+    {
+      "t": 991.127832491,
+      "kind": "ended",
+      "node": 0,
+      "on": 0,
+      "ticket": 12,
+      "ended": "ok"
+    },
+    {
+      "t": 991.127832491,
+      "kind": "done",
+      "node": 0,
+      "ok": true
+    }
+  ],
+  "jobs": [
+    {
+      "node": 8,
+      "ticket": 4,
+      "name": "agent-browser-0.42.0",
+      "pname": "agent-browser",
+      "class": "build",
+      "executor": "daemon",
+      "on": 0,
+      "start_s": 0.009841086,
+      "end_s": 2.128205391,
+      "stage_s": 0.0,
+      "staged_paths": 0,
+      "copied_bytes": 0,
+      "cpu_s": 1.729725,
+      "peak_mem_mb": 288.1796875,
+      "io_mb": 118.828125,
+      "io_ops": 1933,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 730,
+      "charge_mem_mb": 271,
+      "expected_s": 6.459324386,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.0,
+      "crowd_end": 1.0,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 12,
+      "ticket": 8,
+      "name": "fluxer-2026.1129.234430",
+      "pname": "fluxer",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 12.160049253,
+      "end_s": 15.233777069,
+      "stage_s": 1.546863546,
+      "staged_paths": 1,
+      "copied_bytes": 3480,
+      "cpu_s": 0.154221,
+      "peak_mem_mb": 4.55078125,
+      "io_mb": 0.12890625,
+      "io_ops": 33,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 250,
+      "charge_mem_mb": 64,
+      "expected_s": 0.477643698,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.5465,
+      "crowd_end": 1.5465,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 9,
+      "ticket": 7,
+      "name": "posthog-cli-0.20.2",
+      "pname": "posthog-cli",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 12.159910349,
+      "end_s": 24.015795352,
+      "stage_s": 1.57502586,
+      "staged_paths": 1,
+      "copied_bytes": 2104,
+      "cpu_s": 2.76655,
+      "peak_mem_mb": 372.3125,
+      "io_mb": 36.875,
+      "io_ops": 30,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 1000,
+      "charge_mem_mb": 466,
+      "expected_s": 2.816861486,
+      "lane": "cpu",
+      "source": "learned:exact",
+      "crowd_start": 1.5465,
+      "crowd_end": 1.5048333333333332,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 4,
+      "ticket": 9,
+      "name": "t3code-declare-0.1.0",
+      "pname": "t3code-declare",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 24.033360547,
+      "end_s": 59.337925905,
+      "stage_s": 0.051224731,
+      "staged_paths": 1,
+      "copied_bytes": 3416,
+      "cpu_s": 18.607491,
+      "peak_mem_mb": 421.140625,
+      "io_mb": 0.1015625,
+      "io_ops": 15,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 1776,
+      "charge_mem_mb": 526,
+      "expected_s": 8.467310845,
+      "lane": "cpu",
+      "source": "learned:exact",
+      "crowd_start": 1.6341666666666668,
+      "crowd_end": 1.6341666666666668,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 10,
+      "ticket": 5,
+      "name": "terraform-provider-mimir-1.2.0",
+      "pname": "terraform-provider-mimir",
+      "class": "build",
+      "executor": "daemon",
+      "on": 0,
+      "start_s": 2.136265855,
+      "end_s": 83.820698078,
+      "stage_s": 0.0,
+      "staged_paths": 0,
+      "copied_bytes": 0,
+      "cpu_s": 264.872734,
+      "peak_mem_mb": 1804.58984375,
+      "io_mb": 146.6015625,
+      "io_ops": 13231,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 2000,
+      "charge_mem_mb": 1743,
+      "expected_s": 142.206366422,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.098,
+      "crowd_end": 1.2646666666666666,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 11,
+      "ticket": 10,
+      "name": "agentsview-0.46.1",
+      "pname": "agentsview",
+      "class": "build",
+      "executor": "daemon",
+      "on": 0,
+      "start_s": 83.830602633,
+      "end_s": 102.763792778,
+      "stage_s": 0.0,
+      "staged_paths": 0,
+      "copied_bytes": 0,
+      "cpu_s": 4.752288,
+      "peak_mem_mb": 757.50390625,
+      "io_mb": 1085.91796875,
+      "io_ops": 7174,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 402,
+      "charge_mem_mb": 917,
+      "expected_s": 18.863196931,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.0,
+      "crowd_end": 1.0,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 1,
+      "ticket": 6,
+      "name": "cpa-prometheus-0.2.4",
+      "pname": "cpa-prometheus",
+      "class": "build",
+      "executor": "daemon",
+      "on": 0,
+      "start_s": 7.1504851,
+      "end_s": 109.725869327,
+      "stage_s": 0.0,
+      "staged_paths": 0,
+      "copied_bytes": 0,
+      "cpu_s": 194.427495,
+      "peak_mem_mb": 826.2734375,
+      "io_mb": 108.64453125,
+      "io_ops": 7053,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 1000,
+      "charge_mem_mb": 921,
+      "expected_s": 34.922874852,
+      "lane": "cpu",
+      "source": "learned:exact",
+      "crowd_start": 1.2646666666666666,
+      "crowd_end": 1.0,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 7,
+      "ticket": 2,
+      "name": "pi-coding-agent-1.8.0",
+      "pname": "pi-coding-agent",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 0.009627936,
+      "end_s": 169.104146234,
+      "stage_s": 0.598509343,
+      "staged_paths": 1,
+      "copied_bytes": 3184,
+      "cpu_s": 69.564932,
+      "peak_mem_mb": 537.58984375,
+      "io_mb": 168.19140625,
+      "io_ops": 16752,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 1000,
+      "charge_mem_mb": 665,
+      "expected_s": 126.03597477,
+      "lane": "cpu",
+      "source": "learned:exact",
+      "crowd_start": 1.3381666666666667,
+      "crowd_end": 1.3381666666666667,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 5,
+      "ticket": 11,
+      "name": "terraform-provider-better-uptime-0.22.5",
+      "pname": "terraform-provider-better-uptime",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 169.11528307,
+      "end_s": 273.371936651,
+      "stage_s": 0.032429038,
+      "staged_paths": 1,
+      "copied_bytes": 5448,
+      "cpu_s": 191.998406,
+      "peak_mem_mb": 780.81640625,
+      "io_mb": 450.34765625,
+      "io_ops": 6271,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 3079,
+      "charge_mem_mb": 1023,
+      "expected_s": 63.531738105,
+      "lane": "cpu",
+      "source": "learned:exact",
+      "crowd_start": 1.6846666666666668,
+      "crowd_end": 1.6846666666666668,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 3,
+      "ticket": 3,
+      "name": "caddy-cloudflare-2.11.7",
+      "pname": "caddy-cloudflare",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 0.009748723,
+      "end_s": 332.650943927,
+      "stage_s": 0.494777507,
+      "staged_paths": 1,
+      "copied_bytes": 7528,
+      "cpu_s": 1005.635438,
+      "peak_mem_mb": 2643.23046875,
+      "io_mb": 2466.30078125,
+      "io_ops": 21846,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 2391,
+      "charge_mem_mb": 3256,
+      "expected_s": 452.469823002,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.3381666666666667,
+      "crowd_end": 1.1715,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 6,
+      "ticket": 0,
+      "name": "cockatrice-2026-10-25-Release-3.1.2",
+      "pname": "cockatrice",
+      "class": "build",
+      "executor": "daemon",
+      "on": 0,
+      "start_s": 0.009506668,
+      "end_s": 922.227182497,
+      "stage_s": 0.0,
+      "staged_paths": 0,
+      "copied_bytes": 0,
+      "cpu_s": 5256.462586,
+      "peak_mem_mb": 8052.7578125,
+      "io_mb": 878.3359375,
+      "io_ops": 43854,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 4588,
+      "charge_mem_mb": 7693,
+      "expected_s": 1975.947868668,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.0,
+      "crowd_end": 1.0,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 2,
+      "ticket": 1,
+      "name": "rhystic-tracker-1.9.3",
+      "pname": "rhystic-tracker",
+      "class": "build",
+      "executor": "ssh-ng://callisto.tailaf2719.ts.net",
+      "on": 1,
+      "start_s": 0.009569453,
+      "end_s": 981.336591833,
+      "stage_s": 0.461515574,
+      "staged_paths": 1,
+      "copied_bytes": 7176,
+      "cpu_s": 4833.888415,
+      "peak_mem_mb": 6986.125,
+      "io_mb": 4332.68359375,
+      "io_ops": 49257,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 4638,
+      "charge_mem_mb": 7478,
+      "expected_s": 1250.250955048,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.3381666666666667,
+      "crowd_end": 1.0,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    },
+    {
+      "node": 0,
+      "ticket": 12,
+      "name": "triskaidekaphile-mixed",
+      "pname": "triskaidekaphile-mixed",
+      "class": "build",
+      "executor": "daemon",
+      "on": 0,
+      "start_s": 981.338801296,
+      "end_s": 991.127832491,
+      "stage_s": 9.584386619,
+      "staged_paths": 1,
+      "copied_bytes": 94220672,
+      "cpu_s": 0.116784,
+      "peak_mem_mb": 7.14453125,
+      "io_mb": 0.32421875,
+      "io_ops": 67,
+      "measured_by": "daemon",
+      "charge_cpu_milli": 556,
+      "charge_mem_mb": 64,
+      "expected_s": 0.333152024,
+      "lane": "cpu",
+      "source": "here:exact",
+      "crowd_start": 1.0,
+      "crowd_end": 1.0,
+      "ok": true,
+      "raced": false,
+      "cancelled": false
+    }
+  ]
+}
