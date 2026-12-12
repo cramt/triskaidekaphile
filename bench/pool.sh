@@ -173,6 +173,16 @@ full_builders() {
 
 run() {
   local variant=$1 tag=$2
+  # Each triskaidekaphile variant learns from its own rounds, starting from
+  # what the warm-ups taught. With one file for all of them, a round starts
+  # from whatever the variant before it learned: mixed2's knee-1 variant won
+  # 3 of 3 on its starting histories, and from equal starts was never more
+  # than 0.7% ahead (docs/research/simulator.md, question 4).
+  local hist=$history
+  if [ "$tag" != warmup ]; then
+    hist=$out/history-$variant.json
+    [ -f "$hist" ] || [ ! -f "$history" ] || cp "$history" "$hist"
+  fi
   local salt="$tag-$variant-$(date +%s)"
   whole_pool
   hosts=$(cut -f1 <<<"$pool" | tr '\n' ' ')
@@ -191,18 +201,18 @@ run() {
   case $variant in
     nix-local) cmd=(nix build --no-link "${nix_extra[@]}" --builders '' "$drv^*") ;;
     nix-pool) cmd=(nix build --no-link "${nix_extra[@]}" --builders "$builders" "$drv^*") ;;
-    triskaidekaphile-local) cmd=("$triskaidekaphile" build --quiet --history "$history" --trace "$out/$tag-$variant.json" --store daemon "$drv") ;;
-    triskaidekaphile-pool) cmd=("$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
-    triskaidekaphile-pool-grpc) cmd=("$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${grpc_stores[@]}" "$drv") ;;
+    triskaidekaphile-local) cmd=("$triskaidekaphile" build --quiet --history "$hist" --trace "$out/$tag-$variant.json" --store daemon "$drv") ;;
+    triskaidekaphile-pool) cmd=("$triskaidekaphile" build --history "$hist" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
+    triskaidekaphile-pool-grpc) cmd=("$triskaidekaphile" build --history "$hist" --trace "$out/$tag-$variant.json" "${grpc_stores[@]}" "$drv") ;;
     nix-pool-ram) cmd=(nix build --no-link "${nix_extra[@]}" --builders "$builders" --option build-dir "$ram_dir" "$drv^*") ;;
     nix-pool-full) cmd=(nix build --no-link "${nix_extra[@]}" --builders "$(full_builders)" "$drv^*") ;;
-    triskaidekaphile-pool-ram) cmd=(env TRISKAIDEKAPHILE_RAM_BUILD_DIR="$ram_dir" "$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
-    triskaidekaphile-pool-disk) cmd=(env TRISKAIDEKAPHILE_RAM_BUILD_DIR=off "$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
+    triskaidekaphile-pool-ram) cmd=(env TRISKAIDEKAPHILE_RAM_BUILD_DIR="$ram_dir" "$triskaidekaphile" build --history "$hist" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
+    triskaidekaphile-pool-disk) cmd=(env TRISKAIDEKAPHILE_RAM_BUILD_DIR=off "$triskaidekaphile" build --history "$hist" --trace "$out/$tag-$variant.json" "${stores[@]}" "$drv") ;;
     triskaidekaphile-pool+*)
       local sets=() kv
       IFS=, read -ra kv <<<"${variant#triskaidekaphile-pool+}"
       for x in "${kv[@]}"; do sets+=(--set "$x"); done
-      cmd=("$triskaidekaphile" build --history "$history" --trace "$out/$tag-$variant.json" "${sets[@]}" "${stores[@]}" "$drv") ;;
+      cmd=("$triskaidekaphile" build --history "$hist" --trace "$out/$tag-$variant.json" "${sets[@]}" "${stores[@]}" "$drv") ;;
     *) echo "unknown variant $variant" >&2; exit 2 ;;
   esac
   quiet_machines
@@ -212,7 +222,7 @@ run() {
     triskaidekaphile*)
       # what this run planned from, so the simulator can replay it
       # (docs/research/simulator.md, step 0)
-      [ -f "$history" ] && cp "$history" "$out/$tag-$variant.history.json"
+      [ -f "$hist" ] && cp "$hist" "$out/$tag-$variant.history.json"
       timeout --kill-after=60 "$run_timeout" "${cmd[@]}" >"$out/$tag-$variant.log" 2>&1 || status=FAILED
       ;;
     *)
