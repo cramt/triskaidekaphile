@@ -10,7 +10,7 @@ use crate::policy::Policy;
 
 use super::set::{Ended, RecordedRun, Round, Set};
 use super::truth::{Noise, Truth, median, noise};
-use super::world::{Knobs, Replay, replay};
+use super::world::{Knobs, Replay, Scenario, replay};
 
 /// One recorded round against its replays.
 #[derive(Debug, Clone)]
@@ -106,6 +106,7 @@ fn sequence(
     seed: u64,
     noise: &Noise,
     policy: Policy,
+    world: Scenario,
 ) -> Replay {
     let mut history = History::default();
     let mut last = None;
@@ -114,6 +115,7 @@ fn sequence(
             seed: seed_of(seed, r.round),
             noise,
             policy,
+            world,
         };
         last = Some(replay(&set.dag, &r.profiles, truth, &mut history, knobs));
     }
@@ -123,12 +125,12 @@ fn sequence(
 /// Every round but the warm-up, `seeds` times each, with `policy` in every
 /// round of each sequence: a bench set of a variant runs it from its
 /// warm-up on, and what the warm-up learns depends on where it put things.
-pub fn judge(set: &Set, seeds: u64, policy: Policy) -> Vec<Judged> {
+pub fn judge(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Vec<Judged> {
     let noise = noise(set);
     let siblings = set.siblings();
     set.rounds()
         .map(|r| {
-            let truth = set.truth(Some(r.round), &siblings);
+            let truth = set.truth_with(Some(r.round), &siblings, world.core_credit.get());
             let mut j = Judged {
                 round: r.round,
                 real: r.makespan,
@@ -144,7 +146,7 @@ pub fn judge(set: &Set, seeds: u64, policy: Policy) -> Vec<Judged> {
                 long_on: Vec::new(),
             };
             for seed in 0..seeds {
-                let rep = sequence(set, r.round, &truth, seed, &noise, policy);
+                let rep = sequence(set, r.round, &truth, seed, &noise, policy, world);
                 j.sims.push(rep.makespan());
                 j.sim_builds.push(rep.builds_on(r.profiles.len()));
                 j.fitted.push(rep.fitted());
@@ -198,6 +200,7 @@ pub fn warmup_first_round(set: &Set) -> Option<FirstRound> {
             seed: 0,
             noise: &noise,
             policy: Policy::default(),
+            world: Scenario::default(),
         },
     );
     let sim = rep.first_places();
@@ -246,6 +249,7 @@ pub fn trend(set: &Set, seeds: u64) -> Vec<(Round, Vec<f64>)> {
                 seed: seed_of(seed, r.round),
                 noise: &noise,
                 policy: Policy::default(),
+                world: Scenario::default(),
             };
             out[i]
                 .1

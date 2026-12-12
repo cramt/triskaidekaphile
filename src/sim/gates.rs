@@ -60,11 +60,11 @@ impl fmt::Display for Spread {
 
 /// Gate 1 over some sets: every round held out in turn, its builds
 /// predicted from the others with placements forced.
-pub fn gate1(sets: &[Set], only: Option<&[&str]>) -> (Spread, Vec<Prediction>) {
+pub fn gate1(sets: &[Set], only: Option<&[&str]>, credit: f64) -> (Spread, Vec<Prediction>) {
     let preds: Vec<Prediction> = sets
         .iter()
         .filter(|s| s.runs.len() >= 3)
-        .flat_map(open::leave_one_out)
+        .flat_map(|s| open::leave_one_out(s, credit))
         .filter(|p| only.is_none_or(|o| o.iter().any(|n| p.name.starts_with(n))))
         .collect();
     let errors: Vec<f64> = preds.iter().map(Prediction::error).collect();
@@ -109,7 +109,7 @@ pub fn gate1_groups() -> Vec<Gate1> {
 }
 
 /// Each group's spread, and whether it is within its bounds.
-pub fn check_gate1() -> Result<Vec<(Gate1, Spread, bool)>, String> {
+pub fn check_gate1(credit: f64) -> Result<Vec<(Gate1, Spread, bool)>, String> {
     gate1_groups()
         .into_iter()
         .map(|g| {
@@ -118,7 +118,7 @@ pub fn check_gate1() -> Result<Vec<(Gate1, Spread, bool)>, String> {
                 .iter()
                 .map(|n| Set::load(n))
                 .collect::<Result<Vec<_>, _>>()?;
-            let (s, _) = gate1(&sets, g.only);
+            let (s, _) = gate1(&sets, g.only, credit);
             let ok = s.n > 0 && s.median <= g.median && g.p90.is_none_or(|p| s.p90 <= p);
             Ok((g, s, ok))
         })
@@ -159,7 +159,7 @@ impl Gate2 {
         let set = Set::load(name)?;
         Ok(Gate2 {
             set: name.to_string(),
-            judged: closed::judge(&set, seeds, Policy::default()),
+            judged: closed::judge(&set, seeds, Policy::default(), Default::default()),
             median_bound,
             first: closed::warmup_first_round(&set),
         })
@@ -308,7 +308,7 @@ pub fn gate3(seeds: u64) -> Result<Gate3, String> {
         .makespan;
         makespans.push((name.to_string(), steady_nix_wall(&set), sim, quiet));
         if name.ends_with("full2") || name.ends_with("two1") {
-            let tk: Vec<f64> = closed::judge(&set, seeds, Policy::default())
+            let tk: Vec<f64> = closed::judge(&set, seeds, Policy::default(), Default::default())
                 .iter()
                 .map(closed::Judged::median)
                 .collect();
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn gate1_holds() {
-        let groups = check_gate1().unwrap();
+        let groups = check_gate1(1.0).unwrap();
         // 1,757 when the gate was set; every wide set recorded since adds to it
         assert!(groups[0].1.n >= 1757, "{}", groups[0].1.n);
         for (g, s, ok) in groups {

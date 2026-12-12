@@ -15,6 +15,9 @@ gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
 real decisions, from the history the rounds before it would have left.
+--core-credit X gives the model X cores of processor sharing per physical
+core (1, as fitted, by default), to see whether a policy's gain rests on
+the model's own assumption.
 --set replays every round with one of the decisions' constants changed
 (src/policy.rs): straggler_factor, straggler_min_over (seconds),
 race_margin, idle_race_margin, hedge_share, hedge_margin,
@@ -97,8 +100,21 @@ fn print_pooled(judged: &[closed::Judged]) {
         .flat_map(|j| j.wasted.iter().copied())
         .collect();
     let real: Vec<f64> = judged.iter().map(|j| j.real).collect();
+    // each long build won on a machine of its own
+    let long: Vec<&Vec<(String, usize)>> = judged
+        .iter()
+        .flat_map(|j| &j.long_on)
+        .filter(|l| l.len() > 1)
+        .collect();
+    let split = long
+        .iter()
+        .filter(|l| {
+            let on: std::collections::BTreeSet<usize> = l.iter().map(|x| x.1).collect();
+            on.len() == l.len()
+        })
+        .count();
     println!(
-        "  pooled  sim median {:8.1} (p5 {:8.1}, p95 {:8.1}) over {} replays; real median {:.1}; second runs median {}, p95 {}; cpu-seconds of stopped copies median {:.0}, p95 {:.0}",
+        "  pooled  sim median {:8.1} (p5 {:8.1}, p95 {:8.1}) over {} replays; real median {:.1}; second runs median {}, p95 {}; cpu-seconds of stopped copies median {:.0}, p95 {:.0}; long builds each on a machine of its own in {split} of {}",
         quantile(&all, 0.5),
         quantile(&all, 0.05),
         quantile(&all, 0.95),
@@ -108,13 +124,16 @@ fn print_pooled(judged: &[closed::Judged]) {
         quantile(&races, 0.95),
         quantile(&wasted, 0.5),
         quantile(&wasted, 0.95),
+        long.len(),
     );
 }
 
-fn gates(seeds: u64, verbose: bool) -> Result<bool, String> {
+fn gates(seeds: u64, verbose: bool, credit: f64) -> Result<bool, String> {
     let mut all = true;
-    println!("gate 1: the executor model, placements forced, each round held out");
-    for (g, s, ok) in gates::check_gate1()? {
+    println!(
+        "gate 1: the executor model, placements forced, each round held out, {credit} cores per physical core"
+    );
+    for (g, s, ok) in gates::check_gate1(credit)? {
         all &= ok;
         println!(
             "  {:<32} {s}  (bound median x{:.2}{})  {}",
@@ -123,6 +142,10 @@ fn gates(seeds: u64, verbose: bool) -> Result<bool, String> {
             g.p90.map_or(String::new(), |p| format!(", p90 x{p:.2}")),
             yes(ok)
         );
+    }
+    if credit != 1.0 {
+        // gates 2 and 3 are judged on the model as fitted
+        return Ok(all);
     }
     println!("gate 2: the real decisions, {seeds} seeds a round");
     let (mut within, mut rounds) = (0, 0);
@@ -245,6 +268,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut verbose = false;
     let mut sets = Vec::new();
     let mut policy = Policy::default();
+    let mut world = super::world::Scenario::default();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -256,6 +280,13 @@ pub fn main(args: &[String]) -> Result<bool, String> {
             }
             "-v" => verbose = true,
             "--set" => policy.set(it.next().ok_or("--set takes KNOB=VALUE")?)?,
+            "--core-credit" => {
+                world.core_credit = crate::policy::Factor::new(
+                    it.next()
+                        .and_then(|n| n.parse().ok())
+                        .ok_or("--core-credit takes a number")?,
+                )?
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(true);
@@ -269,15 +300,20 @@ pub fn main(args: &[String]) -> Result<bool, String> {
         Some("gates") if policy != Policy::default() => {
             Err("the gates hold today's policy; --set is for a set's replays".into())
         }
-        Some("gates") => gates(seeds, verbose),
+        Some("gates") => gates(seeds, verbose, world.core_credit.get()),
         Some(_) => {
             for name in &sets {
                 let set = Set::load(name)?;
                 let judged = {
                     let _q = Quiet::new(verbose);
-                    closed::judge(&set, seeds, policy)
+                    closed::judge(&set, seeds, policy, world)
                 };
-                println!("{}, {} policy", set.name, policy.describe());
+                println!(
+                    "{}, {} policy, {} model cores per physical core",
+                    set.name,
+                    policy.describe(),
+                    world.core_credit.get()
+                );
                 print_rounds(&judged);
                 print_pooled(&judged);
                 for j in &judged {

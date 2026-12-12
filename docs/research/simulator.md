@@ -859,6 +859,86 @@ from the history each round's predecessors would have left):
   difference. So the 16% is a prediction for step 7's bench set, not a
   validated result.
 
+### As built (step 7): the policy questions
+
+The constants the questions turn on are in `src/policy.rs`, one `Policy`
+that a real run keeps at its defaults and `triskaidekaphile sim SET --set
+knob=value` changes: `straggler_factor`, `straggler_min_over`,
+`race_margin`, `idle_race_margin` (the 1.0 a machine with nothing to do
+gets), `hedge_share`, `hedge_margin`, `full_speed_per_core` (the crowding
+knee) and `max_attempts`. The margins and `hedge_share` take `off`. A knob
+the type does not know, or a share outside (0, 1], is an error. The
+scratch headroom is left out: the model has no build dirs, so no replay
+would see it. A variant runs in every round of the sequence, the warm-up
+included, as a bench set of it would.
+
+`sim` prints every round's seeds pooled, which is what a bench set of the
+same rounds is judged against, with the second runs each replay started,
+the cpu-seconds the copies that lost kept busy (their wall times the job's
+parallelism), and in how many replays each long build won on a machine of
+its own.
+
+`--core-credit X` refits the truth and replays it with X cores of
+processor sharing per physical core. The model is fitted at 1, which is
+also what a crowding knee of 1 charged core per physical core assumes, so
+a policy that wins only at 1 may be winning against the model's own
+assumption. Gate 1 at each credit:
+
+| credit | wide (1,907) | `two1` (147) | `mixed-1` long builds (7) |
+|---|---|---|---|
+| 1 (as fitted) | 1.066x, p90 1.318x | 1.097x, 1.522x | 1.024x |
+| 1.25 | 1.066x, 1.336x | 1.092x, 1.545x | 1.031x |
+| 1.5 | 1.066x, 1.368x: fails | 1.089x, 1.589x | 1.059x |
+
+1 fits best, but 1.25 is not ruled out: the gap is 0.018 at p90. Every
+answer below is given at both.
+
+#### Question 1: mixed-1's two long builds
+
+150 replays a variant (3 rounds, 50 seeds), every round from the history
+its predecessors would have left under that variant:
+
+| variant | `--set` | median | p5-p95 | split | second runs | lost copies' cpu-s | at credit 1.25 |
+|---|---|---|---|---|---|---|---|
+| today's | | 1,727.5 | 1,426.7-2,219.3 | 87 of 148 | 3 | 4,383 | 1,837.6 |
+| no hedge | `hedge_share=off` | 1,716.0 | 1,390.0-2,367.2 | 65 of 145 | 2 | 666 | 1,902.8 |
+| no second runs at all | `race_margin=off idle_race_margin=off hedge_share=off` | 1,954.3 | 1,571.9-2,639.0 | 6 of 150 | 0 | 0 | 1,992.2 |
+| knee 1 | `full_speed_per_core=1` | 1,670.3 | 1,393.6-2,222.0 | 109 of 146 | 3 | 3,290 | 1,820.5 |
+| **one each, no second runs** | `full_speed_per_core=1` and the three above `off` | **1,520.5** | **1,321.1-2,084.7** | 142 of 147 | 0 | 0 | 1,882.8 |
+
+"Split" counts the replays where each long build won on a machine of its
+own.
+
+- **What splits them is the crowding knee, not the hedge.** With no
+  second runs, today's placer puts both on one machine in 144 of 150
+  replays, Callisto in 126.
+  Each is charged 1.8-2.8 cores, the pair 4.6, under Callisto's 6 at 1.5 a
+  core, so the second sees no crowding there, and luna's estimate is
+  another machine's record, doubted at 1.5x. Today's split (87 of 148)
+  comes from races and hedges started after the fact. With a knee of 1
+  (4 cores), the pair crowds Callisto and the second goes to luna: 142 of
+  147. A knee of 1.25 does not split them (14 of 149).
+- **The hedge buys nothing here.** Turning it off moves the median by
+  -0.7% at credit 1 and +3.5% at 1.25. It cuts the lost copies'
+  cpu-seconds from 4,383 to 666. With the knee at 1, second runs cost: the
+  same knee with them is 1,670.3, without them 1,520.5.
+- **One each, no second runs, is 12% faster at credit 1 and 2.5% slower
+  at 1.25.** So the answer rests on how much a core's second thread adds
+  when two big builds share a machine. mixed-1 can't say: its long builds
+  overlapped on the same machine in every recorded round, warm-up included.
+  A bench set of this variant is the measurement.
+- **Fitted times.** With r1 held out, 28-39% of the build seconds are
+  fitted (rhystic-tracker on luna, timed only by r1's hedge copy), 5-10%
+  for r2 and r3. The build that ended last had a fitted time in 1 of 450
+  replays. The truth is from code older than today's: its parallelism on
+  Callisto is luna's cgroup median, as nothing measured it there, and both
+  long builds always had company, so their solo times come from the model's
+  contention correction, not from a run alone.
+- **Today's policy is predicted 16% faster than mixed-1 ran** (1,727.5
+  against 2,051.5). The recorded rounds ran code from before `70666d4`, and
+  gate 2 fails on mixed-1 by the same 16%. The first prediction below is
+  that today's code, unchanged, runs a fresh mixed set in that range.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -939,6 +1019,20 @@ be useful.
    percentile for that variant.
 8. **Disk model** (phase 2), with `precompile-disk-sweep` as its gate: the
    250 / 1,000 / unlimited ordering, 154.0 / 169.4 / 155.0 s.
+
+## Predictions
+
+Written before any bench set ran them. A prediction holds if the set's
+median round falls within the sim's 5th to 95th percentile (step 7's
+check). Each is the pooled replays of the set it names: every round, 50
+seeds, credit 1. A variant other than today's needs a way to set the
+policy on the real binary, which step 7 left out on purpose: `build`
+always runs `Policy::default()`.
+
+| # | set | variant | sim median | p5-p95 | also predicted |
+|---|---|---|---|---|---|
+| P1 | `mixed`, luna + Callisto, 3 rounds | today's | 1,727.5 s | 1,426.7-2,219.3 | the long builds win on different machines in about 60% of rounds |
+| P2 | `mixed`, luna + Callisto, 3 rounds | one each, no second runs (`full_speed_per_core=1 race_margin=off idle_race_margin=off hedge_share=off`) | 1,520.5 s | 1,321.1-2,084.7 | different machines in nearly every round; 12% under P1 at credit 1, 2.5% over at 1.25 |
 
 ## Risks
 

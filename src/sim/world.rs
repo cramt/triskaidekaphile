@@ -12,7 +12,7 @@ use crate::executor::{Answer, Profile};
 use crate::history::History;
 use crate::load::Reading;
 use crate::plan::{Class, Node, NodeId, Plan};
-use crate::policy::Policy;
+use crate::policy::{Factor, Policy};
 use crate::sched::ExecutorId;
 use crate::stage::{Holdings, Staged};
 use crate::store::drv::{Derivation, Outputs};
@@ -146,6 +146,28 @@ pub struct Knobs<'a> {
     pub noise: &'a Noise,
     /// The decisions' constants (`--set`).
     pub policy: Policy,
+    /// The world's: see `Scenario`.
+    pub world: Scenario,
+}
+
+/// What a replay varies in the world, as `Policy` does in the decisions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Scenario {
+    /// Cores of processor sharing the model gives each physical core, in
+    /// the truth's fit and in its replay (`Truth::credit`). The model is
+    /// fitted at 1 (gate 1), the same as a crowding knee of 1 charged core
+    /// per physical core, so a policy that wins only there may be winning
+    /// against the model's own assumption: a second thread does add some,
+    /// which is why the placer's knee is 1.5.
+    pub core_credit: Factor,
+}
+
+impl Default for Scenario {
+    fn default() -> Scenario {
+        Scenario {
+            core_credit: Factor::new(1.0).expect("1 is a factor"),
+        }
+    }
 }
 
 pub struct SimWorld<'a> {
@@ -200,7 +222,7 @@ impl<'a> SimWorld<'a> {
             .collect();
         let machines = profiles
             .iter()
-            .map(|p| Machine::new(f64::from(p.physical_cores), 0.0))
+            .map(|p| Machine::new(f64::from(p.physical_cores) * truth.credit, 0.0))
             .collect();
         SimWorld {
             model: Model::new(machines),
@@ -549,7 +571,8 @@ pub fn replay(
             history,
             estimates,
             rank,
-            quiet: true,
+            // `sim` sends stderr to /dev/null but with -v
+            quiet: false,
             nar_cache: None,
             feeding: false,
             holdings: &holdings,
