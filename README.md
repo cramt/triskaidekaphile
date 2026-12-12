@@ -72,6 +72,26 @@ See [Milestone 2 status](#milestone-2-status).
 
 ## Bench numbers
 
+**Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
+luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):
+
+| | mean | rounds |
+|---|---|---|
+| `nix build`, max-jobs = threads | 274.7 s | 269.5, 274.1, 274.8, 280.3 (r1 wedged by a daemon GC) |
+| triskaidekaphile | **210.6 s** | 228.5, 226.2, 189.1, 199.0, 210.2 |
+| triskaidekaphile, build dirs never in RAM | 214.2 s | 268.1, 198.4, 197.6, 196.8, 210.3 |
+
+Nix takes 1.30x as long, and loses every round. The same two machines gave
+4% in `two1` (2026-12-10). In between:
+- builds on other machines report their cpu, memory and disk;
+- a sample's cpu is divided only by the walls of the runs that measured it;
+- structured-attrs derivations are read from `__json`, which before had 19
+  of this bench's 26 builds charged as serial.
+
+Build dirs in RAM made no difference on a quiet luna (per-build ratio
+0.967). The replay simulator reproduces the set: its median round is 5.9%
+off and its worst 20.0% (`triskaidekaphile sim`, the set's NOTES.md).
+
 **A real deploy** (`bench/update.sh`): the owner's own nixconf at a commit
 not yet deployed (new pins), the systems of five hosts, from the start of
 evaluation to every toplevel built, on luna with Callisto as builder;
@@ -106,8 +126,8 @@ path prefetched 479 s, against 318 for the model's choice.
 `nix build` given every machine at its full size (Nix takes 1.18x as long),
 and 39% faster than `nix build` with the build pool as it is configured
 here, where saturn, a desktop, is listed at 4 jobs (1.65x). Across two
-machines, 4% against Nix at full size (`two1`: 188.6 s against 196.4, and
-getting worse as its history filled in, see the set's NOTES.md). On one
+machines, 23% faster with the current model (`wide-today1`, above); 4% in
+`two1` (188.6 s against 196.4, getting worse as its history filled in). On one
 machine it is even on the same builds (`local2`:
 299.7 s against 300.5; 3.6% slower before a build short of cpu could start
 at once), and 12% slower on the precompile bench (154.0 s against 138.0).**

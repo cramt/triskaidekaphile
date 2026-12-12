@@ -1,0 +1,72 @@
+these 27 derivations will be built:
+  /nix/store/0zwk1r3mkn8phhmwvx37j9rmv8blygqp-zlib-1.4.drv
+  /nix/store/3j39qpziyg3681mahsjijzf0h97wdbpw-libpng-apng-1.6.59.drv
+  /nix/store/6qdg3ip2np3yq9vz2n8nq2s4smgd8xx7-gmp-with-cxx-6.3.0.drv
+  /nix/store/41nc2bp48k4g1xjvmkpsdj8gikp4dsj0-mpfr-4.2.2.drv
+  /nix/store/44shl31n8zx9kj1f3xfggs0sr7ry6hs4-nettle-3.10.2.drv
+  /nix/store/48hkbp8isw7z23i9rjmkmjpln9l30bh7-patch-2.8.1.drv
+  /nix/store/5irfx45dzr5782f5m9743yj27r8n3cqy-diffutils-3.12.drv
+  /nix/store/6v0k0n1952j5k1ri63aljjwfxgqvwhjq-libffi-3.8.0.drv
+  /nix/store/75klr5vg7q2anaqrxqidd16yll1whp2b-expat-2.10.0.drv
+  /nix/store/75wjf94cxgf86m2xywlaqca3gcs17wzy-ncurses-6.6.drv
+  /nix/store/znddz6dfbspcxkjp6m0ss9fgrzaqps08-libxml2-2.15.4.drv
+  /nix/store/7xc2q8phf1is59hq69hwnimji5fgkh01-libxslt-1.1.45.drv
+  /nix/store/a3l617cv0gzwrz3l10z02n16g9wjb3r3-jq-1.8.2.drv
+  /nix/store/i3vmzrq44bpzmvh0qddlxkgrnqzrfz7i-zstd-1.5.7.drv
+  /nix/store/rnd1hifsqbscw029iac5z26irbh3lk0l-xz-5.8.4.drv
+  /nix/store/g4bn1chkd316gza9q6pxjihnn1schayi-libarchive-3.8.10.drv
+  /nix/store/ncmiw9kqnapj1b80qc5yp0101z9hgpqy-readline-8.3p3.drv
+  /nix/store/j1hhf6fn61kcyzhqal7f6kf3jg2f07rn-lua-5.4.9.drv
+  /nix/store/jv3f01h7cp014wqzh9d123ap9as3as9w-bzip2-1.0.8.drv
+  /nix/store/m0nc4nfwjfaag804g35n2a30rax9acq4-file-5.48.drv
+  /nix/store/rz2wpn4s9r72mdlsqdq7vdvq49jb56jq-lz4-1.10.0.drv
+  /nix/store/vc4hya1wpqqcxx15msgnmm0vrqzc8xwc-findutils-4.11.0.drv
+  /nix/store/vg2rag9vs7ibzlnsnzizzwhvkyqrh11i-gnused-4.10.drv
+  /nix/store/ykdklkmx9995vwrjl3m41rm8brd5hksb-libmpc-1.4.1.drv
+  /nix/store/q8cgqi3bxl4l9jaa5xw50msix20wy2jv-pcre2-10.49.drv
+  /nix/store/ymwilzzb2fdfddyf9m1vjw52hqvi3fb4-gnugrep-3.12.drv
+  /nix/store/lxr7fdmpgj2inwb7ryqh0gflr8m8m332-triskaidekaphile-wide.drv
+building '/nix/store/jv3f01h7cp014wqzh9d123ap9as3as9w-bzip2-1.0.8.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/5irfx45dzr5782f5m9743yj27r8n3cqy-diffutils-3.12.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/75klr5vg7q2anaqrxqidd16yll1whp2b-expat-2.10.0.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/m0nc4nfwjfaag804g35n2a30rax9acq4-file-5.48.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/vc4hya1wpqqcxx15msgnmm0vrqzc8xwc-findutils-4.11.0.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/vg2rag9vs7ibzlnsnzizzwhvkyqrh11i-gnused-4.10.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/a3l617cv0gzwrz3l10z02n16g9wjb3r3-jq-1.8.2.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/6v0k0n1952j5k1ri63aljjwfxgqvwhjq-libffi-3.8.0.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/3j39qpziyg3681mahsjijzf0h97wdbpw-libpng-apng-1.6.59.drv'
+building '/nix/store/rz2wpn4s9r72mdlsqdq7vdvq49jb56jq-lz4-1.10.0.drv'
+building '/nix/store/44shl31n8zx9kj1f3xfggs0sr7ry6hs4-nettle-3.10.2.drv'
+building '/nix/store/48hkbp8isw7z23i9rjmkmjpln9l30bh7-patch-2.8.1.drv'
+building '/nix/store/0zwk1r3mkn8phhmwvx37j9rmv8blygqp-zlib-1.4.drv'
+building '/nix/store/5irfx45dzr5782f5m9743yj27r8n3cqy-diffutils-3.12.drv'
+building '/nix/store/75klr5vg7q2anaqrxqidd16yll1whp2b-expat-2.10.0.drv'
+building '/nix/store/6qdg3ip2np3yq9vz2n8nq2s4smgd8xx7-gmp-with-cxx-6.3.0.drv'
+building '/nix/store/znddz6dfbspcxkjp6m0ss9fgrzaqps08-libxml2-2.15.4.drv'
+building '/nix/store/q8cgqi3bxl4l9jaa5xw50msix20wy2jv-pcre2-10.49.drv'
+building '/nix/store/jv3f01h7cp014wqzh9d123ap9as3as9w-bzip2-1.0.8.drv'
+building '/nix/store/m0nc4nfwjfaag804g35n2a30rax9acq4-file-5.48.drv'
+building '/nix/store/vc4hya1wpqqcxx15msgnmm0vrqzc8xwc-findutils-4.11.0.drv'
+building '/nix/store/vg2rag9vs7ibzlnsnzizzwhvkyqrh11i-gnused-4.10.drv'
+building '/nix/store/a3l617cv0gzwrz3l10z02n16g9wjb3r3-jq-1.8.2.drv'
+building '/nix/store/6v0k0n1952j5k1ri63aljjwfxgqvwhjq-libffi-3.8.0.drv'
+building '/nix/store/i3vmzrq44bpzmvh0qddlxkgrnqzrfz7i-zstd-1.5.7.drv'
+building '/nix/store/75wjf94cxgf86m2xywlaqca3gcs17wzy-ncurses-6.6.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/75wjf94cxgf86m2xywlaqca3gcs17wzy-ncurses-6.6.drv'
+building '/nix/store/rnd1hifsqbscw029iac5z26irbh3lk0l-xz-5.8.4.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/rnd1hifsqbscw029iac5z26irbh3lk0l-xz-5.8.4.drv'
+building '/nix/store/7xc2q8phf1is59hq69hwnimji5fgkh01-libxslt-1.1.45.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/ymwilzzb2fdfddyf9m1vjw52hqvi3fb4-gnugrep-3.12.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/7xc2q8phf1is59hq69hwnimji5fgkh01-libxslt-1.1.45.drv'
+building '/nix/store/ymwilzzb2fdfddyf9m1vjw52hqvi3fb4-gnugrep-3.12.drv'
+building '/nix/store/g4bn1chkd316gza9q6pxjihnn1schayi-libarchive-3.8.10.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/g4bn1chkd316gza9q6pxjihnn1schayi-libarchive-3.8.10.drv'
+building '/nix/store/41nc2bp48k4g1xjvmkpsdj8gikp4dsj0-mpfr-4.2.2.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/41nc2bp48k4g1xjvmkpsdj8gikp4dsj0-mpfr-4.2.2.drv'
+building '/nix/store/ykdklkmx9995vwrjl3m41rm8brd5hksb-libmpc-1.4.1.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/ykdklkmx9995vwrjl3m41rm8brd5hksb-libmpc-1.4.1.drv'
+building '/nix/store/ncmiw9kqnapj1b80qc5yp0101z9hgpqy-readline-8.3p3.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/ncmiw9kqnapj1b80qc5yp0101z9hgpqy-readline-8.3p3.drv'
+building '/nix/store/j1hhf6fn61kcyzhqal7f6kf3jg2f07rn-lua-5.4.9.drv' on 'ssh-ng://nix-ssh@callisto.tailaf2719.ts.net'
+building '/nix/store/j1hhf6fn61kcyzhqal7f6kf3jg2f07rn-lua-5.4.9.drv'
+building '/nix/store/lxr7fdmpgj2inwb7ryqh0gflr8m8m332-triskaidekaphile-wide.drv'

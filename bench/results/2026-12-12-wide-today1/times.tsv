@@ -1,0 +1,17 @@
+warmup	nix-pool-full	351.9	ok	callisto.tailaf2719.ts.net
+warmup	triskaidekaphile-pool	278.1	ok	callisto.tailaf2719.ts.net
+r1	nix-pool-full	953.5	FAILED	callisto.tailaf2719.ts.net
+r1	triskaidekaphile-pool	228.5	ok	callisto.tailaf2719.ts.net
+r1	triskaidekaphile-pool-disk	268.1	ok	callisto.tailaf2719.ts.net
+r2	triskaidekaphile-pool	226.2	ok	callisto.tailaf2719.ts.net
+r2	triskaidekaphile-pool-disk	198.4	ok	callisto.tailaf2719.ts.net
+r2	nix-pool-full	269.5	ok	callisto.tailaf2719.ts.net
+r3	triskaidekaphile-pool-disk	197.6	ok	callisto.tailaf2719.ts.net
+r3	nix-pool-full	274.1	ok	callisto.tailaf2719.ts.net
+r3	triskaidekaphile-pool	189.1	ok	callisto.tailaf2719.ts.net
+r4	nix-pool-full	274.8	ok	callisto.tailaf2719.ts.net
+r4	triskaidekaphile-pool	199.0	ok	callisto.tailaf2719.ts.net
+r4	triskaidekaphile-pool-disk	196.8	ok	callisto.tailaf2719.ts.net
+r5	triskaidekaphile-pool	210.2	ok	callisto.tailaf2719.ts.net
+r5	triskaidekaphile-pool-disk	210.3	ok	callisto.tailaf2719.ts.net
+r5	nix-pool-full	280.3	ok	callisto.tailaf2719.ts.net
