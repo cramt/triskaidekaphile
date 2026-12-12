@@ -1,7 +1,6 @@
 //! The simulator's checks against the recorded sets
 //! (`docs/research/simulator.md`, "Validation"), as numbers.
 
-use crate::policy::Policy;
 use std::fmt;
 
 use super::closed;
@@ -133,6 +132,9 @@ pub struct Gate2 {
     /// How far the median round's sim median may be from it.
     pub median_bound: f64,
     pub first: Option<closed::FirstRound>,
+    /// Each round's first admission from its saved history, where the
+    /// bench kept one: these must match their records exactly.
+    pub saved_first: Vec<closed::FirstRound>,
 }
 
 /// A single round may be off by this much.
@@ -151,6 +153,9 @@ pub fn gate2_sets() -> Vec<(&'static str, f64)> {
         ("2026-12-10-wide-full1", 0.10),
         ("2026-12-10-wide-full2", 0.10),
         ("2026-12-10-wide-three6", 0.10),
+        // each round started from its own saved history
+        ("2026-12-12-mixed-mixed2", 0.05),
+        ("2026-12-12-wide-today1", 0.10),
     ]
 }
 
@@ -159,9 +164,13 @@ impl Gate2 {
         let set = Set::load(name)?;
         Ok(Gate2 {
             set: name.to_string(),
-            judged: closed::judge(&set, seeds, Policy::default(), Default::default()),
+            judged: closed::judge(&set, seeds, closed::Decide::AsRan, Default::default()),
             median_bound,
             first: closed::warmup_first_round(&set),
+            saved_first: set
+                .rounds()
+                .filter_map(|r| closed::first_round_saved(&set, r))
+                .collect(),
         })
     }
 
@@ -170,6 +179,14 @@ impl Gate2 {
         let mut v: Vec<&closed::Judged> = self.judged.iter().collect();
         v.sort_by(|a, b| a.real.total_cmp(&b.real));
         v[(v.len() - 1) / 2]
+    }
+
+    /// Every saved round's first admission placed what its record did,
+    /// where it did, with the same terms.
+    pub fn saved_first_exact(&self) -> bool {
+        self.saved_first
+            .iter()
+            .all(|f| f.differences.is_empty() && f.same_terms == f.placed)
     }
 
     pub fn median_ok(&self) -> bool {
@@ -308,10 +325,11 @@ pub fn gate3(seeds: u64) -> Result<Gate3, String> {
         .makespan;
         makespans.push((name.to_string(), steady_nix_wall(&set), sim, quiet));
         if name.ends_with("full2") || name.ends_with("two1") {
-            let tk: Vec<f64> = closed::judge(&set, seeds, Policy::default(), Default::default())
-                .iter()
-                .map(closed::Judged::median)
-                .collect();
+            let tk: Vec<f64> =
+                closed::judge(&set, seeds, closed::Decide::AsRan, Default::default())
+                    .iter()
+                    .map(closed::Judged::median)
+                    .collect();
             versus.push((name.to_string(), super::truth::median(&tk), sim));
         }
     }
@@ -402,6 +420,68 @@ mod tests {
     /// Nix's hook, fed `full2` r1 in the order its goals wake, puts each of
     /// the first wave's 19 builds where the log has them, and Nix on the
     /// model takes `full2` to within 5% of its 120.2 s.
+    #[test]
+    fn a_round_replayed_from_its_saved_history_decides_its_first_admission_as_it_did() {
+        // 49 placements over 8 rounds of two sets, every term to 0.1%:
+        // given what the round read, the decisions are the record's, so a
+        // replay that differs from the round later differs in the model
+        for name in ["2026-12-12-mixed-mixed2", "2026-12-12-wide-today1"] {
+            let set = Set::load(name).unwrap();
+            let firsts: Vec<_> = set
+                .rounds()
+                .map(|r| closed::first_round_saved(&set, r).expect("a saved history"))
+                .collect();
+            assert!(!firsts.is_empty());
+            for f in firsts {
+                assert!(
+                    f.differences.is_empty() && f.same_terms == f.placed,
+                    "{name}: {:?}",
+                    f.differences
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mixed2_replayed_from_its_saved_histories_lands_within_its_bound() {
+        // from an empty history the median round was 14.4% off and r2 40.5%
+        let g = Gate2::run("2026-12-12-mixed-mixed2", 0.05, 8).unwrap();
+        assert!(
+            g.median_ok() && g.worst() <= ROUND_BOUND && g.builds_ok() == g.judged.len(),
+            "{:?}",
+            g.judged
+                .iter()
+                .map(|j| (j.real, j.median(), j.builds()))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn mixed2_r3_gives_cockatrice_luna_once_the_head_is_ordered() {
+        // r3 ran in rank order: rhystic-tracker took luna, cockatrice went
+        // to Callisto (1,079 s there against 781-870 on luna), the round
+        // took 1,083.7 s
+        use crate::policy::Policy;
+        let set = Set::load("2026-12-12-mixed-mixed2").unwrap();
+        let r3: Vec<_> = set.rounds().filter(|r| r.round == Round::Nth(3)).collect();
+        let cockatrice_on = |p: Policy| {
+            let j = &closed::judge_these_for_test(&set, &r3, 4, p)[0];
+            let on: Vec<usize> = j
+                .long_on
+                .iter()
+                .flatten()
+                .filter(|(n, _)| n.starts_with("cockatrice"))
+                .map(|&(_, on)| on)
+                .collect();
+            (on, j.median())
+        };
+        let (on, ranked) = cockatrice_on(Policy::with(["head_order=rank"]).unwrap());
+        assert!(on.iter().all(|&e| e == 1), "{on:?}");
+        let (on, ordered) = cockatrice_on(Policy::default());
+        assert!(on.iter().all(|&e| e == 0), "{on:?}");
+        assert!(ordered < ranked * 0.9, "{ordered} against {ranked}");
+    }
+
     #[test]
     fn nix_on_the_model_builds_full2_as_logged() {
         use super::super::nix::{self, Pool, Variant};

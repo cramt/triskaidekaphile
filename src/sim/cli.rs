@@ -14,7 +14,8 @@ usage: triskaidekaphile sim gates [--seeds N] [-v]
 gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
-real decisions, from the history the rounds before it would have left.
+real decisions, from the history it saved where the bench kept one, else
+from the history the rounds before it would have left.
 --lose E [--back S] takes executor E (1 is the first after home) away at
 25, 50 and 75% of each round, for good or for S seconds, and prints
 triskaidekaphile's makespans against no loss and against Nix losing it.
@@ -22,6 +23,11 @@ triskaidekaphile's makespans against no loss and against Nix losing it.
 every build's true time, which bounds what a better cold-build prior can
 gain.
 --json PATH writes each round's replays seed by seed.
+--as-ran replays each round with the policy that ran it (as the gates
+do), not today's.
+--every-start replays from every round that saved its history, whichever
+policy ran it, not only today's policy's rounds: more starting points for
+comparing variants paired, none of them a judge of the variant.
 --core-credit X gives the model X cores of processor sharing per physical
 core (1, as fitted, by default), to see whether a policy's gain rests on
 the model's own assumption.
@@ -70,6 +76,13 @@ impl Drop for Quiet {
     }
 }
 
+fn decided(d: closed::Decide) -> String {
+    match d {
+        closed::Decide::AsRan => "each round's own policy".into(),
+        closed::Decide::With(p) => format!("{} policy", p.describe()),
+    }
+}
+
 fn yes(ok: bool) -> &'static str {
     if ok { "ok" } else { "FAILS" }
 }
@@ -77,8 +90,9 @@ fn yes(ok: bool) -> &'static str {
 fn print_rounds(judged: &[closed::Judged]) {
     for j in judged {
         println!(
-            "  {:>6} real {:8.1}  sim median {:8.1} (p5 {:8.1}, p95 {:8.1})  {:+6.1}%  its own schedule {:+6.1}%  builds real {:?} sim {:?}",
+            "  {:>6}{} real {:8.1}  sim median {:8.1} (p5 {:8.1}, p95 {:8.1})  {:+6.1}%  its own schedule {:+6.1}%  builds real {:?} sim {:?}",
             j.round.tag(),
+            if j.variant.is_empty() { " " } else { "+" },
             j.real,
             j.median(),
             quantile(&j.sims, 0.05),
@@ -100,7 +114,7 @@ fn print_rounds(judged: &[closed::Judged]) {
 fn write_json(
     path: &str,
     set: &str,
-    policy: &Policy,
+    decide: closed::Decide,
     world: &super::world::Scenario,
     judged: &[closed::Judged],
 ) -> Result<(), String> {
@@ -109,6 +123,8 @@ fn write_json(
         .map(|j| {
             serde_json::json!({
                 "round": j.round.tag(),
+                "ran": j.ran.describe(),
+                "variant": j.variant,
                 "real": j.real,
                 "makespans": j.sims,
                 "second_runs": j.races,
@@ -118,7 +134,7 @@ fn write_json(
         .collect();
     let v = serde_json::json!({
         "set": set,
-        "policy": policy.describe(),
+        "policy": decided(decide),
         "core_credit": world.core_credit.get(),
         "rounds": rounds,
     });
@@ -142,12 +158,12 @@ fn paired(xs: &[f64], base: &[f64]) -> String {
     format!("{:+6.1}%", 100.0 * (g - 1.0))
 }
 
-fn print_lost(set: &Set, loss: &closed::Loss, l: &closed::Lost, policy: Policy) {
+fn print_lost(set: &Set, loss: &closed::Loss, l: &closed::Lost, decide: closed::Decide) {
     let name = &set.runs[0].profiles[loss.on.ix()].name;
     println!(
-        "{}, {} policy: {name} goes at a share of each round's own makespan, {}; {} replays each",
+        "{}, {}: {name} goes at a share of each round's own makespan, {}; {} replays each",
         set.name,
-        policy.describe(),
+        decided(decide),
         match loss.back_after {
             Some(b) => format!("back {b:.0} s later"),
             None => "not back".into(),
@@ -195,6 +211,28 @@ fn print_lost(set: &Set, loss: &closed::Loss, l: &closed::Lost, policy: Policy) 
 
 /// Every round's seeds together: what a bench set of the same rounds
 /// should land in.
+/// Each round's first admission from what it really started from, against
+/// its record (`closed::first_round_saved`).
+fn print_first_rounds(set: &Set, verbose: bool) {
+    for r in set.rounds() {
+        let f = {
+            let _q = Quiet::new(verbose);
+            closed::first_round_saved(set, r)
+        };
+        let Some(f) = f else { continue };
+        println!(
+            "  {:>6} first admission from its saved history against its record: {} placed, {} on the same machine, {} with the same terms",
+            r.round.tag(),
+            f.placed,
+            f.same_machine,
+            f.same_terms
+        );
+        for d in &f.differences {
+            println!("         {d}");
+        }
+    }
+}
+
 fn print_pooled(judged: &[closed::Judged]) {
     let all: Vec<f64> = judged.iter().flat_map(|j| j.sims.iter().copied()).collect();
     let races: Vec<f64> = judged
@@ -283,7 +321,18 @@ fn gates(seeds: u64, verbose: bool, credit: f64) -> Result<bool, String> {
                 f.placed, f.same_machine, f.same_terms
             );
         }
-        all &= g.median_ok() && g.worst() <= ROUND_BOUND && g.builds_ok() == g.judged.len();
+        if !g.saved_first.is_empty() {
+            let placed: usize = g.saved_first.iter().map(|f| f.placed).sum();
+            let same: usize = g.saved_first.iter().map(|f| f.same_terms).sum();
+            println!(
+                "  first admissions from each round's saved history against its record: {same} of {placed} placements the same, terms and all {}",
+                yes(g.saved_first_exact())
+            );
+        }
+        all &= g.median_ok()
+            && g.worst() <= ROUND_BOUND
+            && g.builds_ok() == g.judged.len()
+            && g.saved_first_exact();
         within += g.within();
         rounds += g.judged.len();
     }
@@ -379,6 +428,8 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut lose: Option<usize> = None;
     let mut back: Option<f64> = None;
     let mut cold = false;
+    let mut starts = closed::Starts::Today;
+    let mut as_ran = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -389,6 +440,8 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     .ok_or("--seeds takes a number")?
             }
             "-v" => verbose = true,
+            "--every-start" => starts = closed::Starts::EverySaved,
+            "--as-ran" => as_ran = true,
             "--lose" => {
                 lose = Some(
                     it.next()
@@ -423,10 +476,18 @@ pub fn main(args: &[String]) -> Result<bool, String> {
             s => sets.push(s.to_string()),
         }
     }
+    if as_ran && policy != Policy::default() {
+        return Err("--as-ran replays what each round ran; --set changes it".into());
+    }
+    let decide = if as_ran {
+        closed::Decide::AsRan
+    } else {
+        closed::Decide::With(policy)
+    };
     match sets.first().map(String::as_str) {
         None => Err(USAGE.into()),
         Some("gates") if policy != Policy::default() => {
-            Err("the gates hold today's policy; --set is for a set's replays".into())
+            Err("the gates replay what each round ran; --set is for a set's replays".into())
         }
         Some("gates") => gates(seeds, verbose, world.core_credit.get()),
         Some(_) if cold => {
@@ -463,9 +524,9 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                 };
                 let l = {
                     let _q = Quiet::new(verbose);
-                    closed::lose(&set, seeds, policy, &loss)?
+                    closed::lose(&set, starts, seeds, decide, &loss)?
                 };
-                print_lost(&set, &loss, &l, policy);
+                print_lost(&set, &loss, &l, decide);
             }
             Ok(true)
         }
@@ -474,18 +535,18 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                 let set = Set::load(name)?;
                 let judged = {
                     let _q = Quiet::new(verbose);
-                    closed::judge(&set, seeds, policy, world)
+                    closed::judge_from(&set, starts, seeds, decide, world)
                 };
                 println!(
-                    "{}, {} policy, {} model cores per physical core",
+                    "{}, {}, {} model cores per physical core",
                     set.name,
-                    policy.describe(),
+                    decided(decide),
                     world.core_credit.get()
                 );
                 print_rounds(&judged);
                 print_pooled(&judged);
                 if let Some(path) = &json {
-                    write_json(path, &set.name, &policy, &world, &judged)?;
+                    write_json(path, &set.name, decide, &world, &judged)?;
                 }
                 for j in &judged {
                     let n = j.fitted.len().max(1) as f64;
@@ -520,6 +581,19 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     if verbose {
                         println!("         long builds won on: {placements:?}");
                     }
+                }
+                if as_ran && starts == closed::Starts::Today {
+                    print_first_rounds(&set, verbose);
+                }
+                let own = {
+                    let _q = Quiet::new(verbose);
+                    closed::judge_own(&set, seeds, policy, world)
+                };
+                if !own.is_empty() {
+                    println!(
+                        "  the rounds the bench ran with this policy, each from its own saved history:"
+                    );
+                    print_rounds(&own);
                 }
             }
             Ok(true)

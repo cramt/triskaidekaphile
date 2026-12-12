@@ -21,7 +21,7 @@ use crate::store::shape::Shape;
 use crate::worker::usage::{Reported, Usage};
 
 use super::model::{Event, Machine, Model};
-use super::set::DagNode;
+use super::set::{DagNode, Start};
 use super::truth::{Basis, Noise, Truth};
 
 /// How often a watched machine's sampler reads (`load::Watch`).
@@ -70,8 +70,10 @@ fn store_path(i: usize, name: &str, what: char) -> String {
 }
 
 /// The set's plan as `plan::plan` would have made it: every node a build
-/// against a store that holds everything else.
-pub fn plan_of(dag: &[DagNode]) -> (Plan, BTreeMap<DrvPath, Derivation>) {
+/// against a store that holds everything else. A node's shape is the
+/// recorded one where `start` has it, so a history the round really read
+/// knows the node as it did.
+pub fn plan_of(dag: &[DagNode], start: Option<&Start>) -> (Plan, BTreeMap<DrvPath, Derivation>) {
     let index: BTreeMap<&str, usize> = dag
         .iter()
         .enumerate()
@@ -88,7 +90,9 @@ pub fn plan_of(dag: &[DagNode]) -> (Plan, BTreeMap<DrvPath, Derivation>) {
         let deps: Vec<usize> = n.deps.iter().map(|d| index[d.as_str()]).collect();
         // the salt is no longer part of a shape, so one per name is what a
         // fresh salt gives
-        let shape = fnv(&n.name);
+        let shape = start
+            .and_then(|s| s.shapes.get(&n.name))
+            .map_or_else(|| fnv(&n.name), |s| s.0);
         let d = Derivation {
             name: n.name.clone(),
             outputs: Outputs::InputAddressed(BTreeMap::from([(OutputName::out(), out_path(i))])),
@@ -150,6 +154,9 @@ pub struct Knobs<'a> {
     pub world: Scenario,
     /// A machine that stops answering during this replay.
     pub outage: Option<Outage>,
+    /// The recorded round this replays, where it kept what it started
+    /// from: its owners' readings are the samplers'.
+    pub start: Option<&'a Start>,
 }
 
 /// How long after a machine goes away a run on it ends lost: the
@@ -345,9 +352,26 @@ impl<'a> SimWorld<'a> {
             }
             let m = &self.model.machines[i];
             let threads = f64::from(p.cap.cpu_milli) / 1000.0;
+            // the owner's use is folded into the truth's solo times, so it
+            // stays out of the model, but the room the decisions see is
+            // what the round's sampler read
+            // what the round's sampler read last by now; at zero, its first
+            // reading, which it took during planning and logged as the run
+            // started
+            let owner = self
+                .knobs
+                .start
+                .and_then(|s| {
+                    let mine = || s.owner.iter().filter(|(_, host, _)| *host == p.host);
+                    mine()
+                        .take_while(|(t, _, _)| *t <= self.next_sample + 1e-9)
+                        .last()
+                        .or_else(|| mine().next())
+                })
+                .map_or((m.owner * 1000.0) as u32, |r| r.2);
             let q = &mut self.readings[i];
             q.push_back(Reading {
-                owner_cpu_milli: (m.owner * 1000.0) as u32,
+                owner_cpu_milli: owner,
                 build_cpu_milli: (m.busy().min(threads) * 1000.0) as u32,
                 build_mem_mb: p.cap.mem_mb,
                 nah: false,
@@ -643,6 +667,41 @@ impl Replay {
             .collect()
     }
 
+    /// The first admission's placements with every machine's terms, as a
+    /// version 2 record has them.
+    pub fn first_terms(&self) -> Vec<super::set::PlacedTerms> {
+        let first_start = self
+            .report
+            .events
+            .iter()
+            .find(|e| matches!(e.what, crate::record::What::Start { .. }))
+            .map_or(0.0, |e| e.t);
+        self.report
+            .events
+            .iter()
+            .take_while(|e| e.t <= first_start)
+            .filter_map(|e| match &e.what {
+                crate::record::What::Place { node, on, terms } if !terms.is_empty() => {
+                    Some(super::set::PlacedTerms {
+                        name: self.names[*node as usize].clone(),
+                        on: *on,
+                        terms: terms
+                            .iter()
+                            .map(|t| super::set::Term {
+                                on: t.on,
+                                run: t.run,
+                                harm: t.harm,
+                                risk: t.risk,
+                                fits: t.fits,
+                            })
+                            .collect(),
+                    })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The cpu-seconds of the runs stopped because another copy of their
     /// job finished first: their walls (staging aside) times the cores
     /// each keeps busy.
@@ -697,7 +756,7 @@ pub fn replay(
     history: &mut History,
     knobs: Knobs<'_>,
 ) -> Replay {
-    let (mut plan, mut drvs) = plan_of(dag);
+    let (mut plan, mut drvs) = plan_of(dag, knobs.start);
     let seats: Vec<crate::cost::Seat> = profiles.iter().map(Profile::seat).collect();
     let estimates = crate::cost::estimate_all(&plan, history, &seats);
     let rank = crate::cost::ranks(&plan, |n| estimates[0][n.ix()].duration);

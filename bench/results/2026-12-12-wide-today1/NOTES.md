@@ -58,3 +58,12 @@ seeds), replaying the RAM variant:
 The simulator is slow in every round, so its predictions here are
 conservative. The real times are the run records' own walls, which leave out
 pool.sh's startup.
+
+*Later, replayed from each round's saved history* (the replay above rebuilt
+it from empty, which this set made unnecessary): -0.2%, -4.8%, +9.7%,
++2.4% and -2.5%; the median round (r5) is 2.5% off, the worst (r3) 9.7%;
+4 of 5 rounds fall inside p5–p95 (r3's 186.0 against a p5 of 189.2); every
+round has builds per machine within ±1. Each round's first admission
+matches its record decision for decision (34 of 34 placements, every term).
+The sim is no longer slow in every round.
+

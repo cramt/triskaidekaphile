@@ -14,6 +14,8 @@ use serde_json::Value;
 
 use crate::cost::Resources;
 use crate::executor::{Platform, Profile};
+use crate::policy::Policy;
+use crate::store::shape::Shape;
 
 /// One round of a set, as `bench/pool.sh` names its files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,6 +78,13 @@ impl Job {
 #[derive(Debug, Clone)]
 pub struct RecordedRun {
     pub round: Round,
+    /// The bench's variant, as its file names it after
+    /// `triskaidekaphile-pool` (`+KNOB=V,…`); empty for the set's main one.
+    pub variant: String,
+    /// The decisions' constants it ran with: as the record lists them, or,
+    /// for one that lists only what differed from the default, those
+    /// differences on the defaults of its day (`Policy::of_difference_record`).
+    pub policy: Policy,
     /// The first is home.
     pub profiles: Vec<Profile>,
     pub jobs: Vec<Job>,
@@ -85,6 +94,109 @@ pub struct RecordedRun {
     pub first_round: Vec<(String, usize)>,
     /// The first round's placements as the log printed them, in order.
     pub first_places: Vec<Placed>,
+    /// What the round read before it started, where the bench kept it.
+    pub start: Option<Start>,
+}
+
+/// What a version 2 round started from: the history file the bench copied
+/// before it (`$tag-$variant.history.json`), each node's shape, which is
+/// how that history knows the node, and the first round's decisions as
+/// the record has them. Shapes come only with a version 2 plan, and a
+/// history without them would match no record, so the two come together.
+#[derive(Debug, Clone)]
+pub struct Start {
+    pub history: PathBuf,
+    /// By derivation name.
+    pub shapes: BTreeMap<String, Shape>,
+    /// The record's `place` events at its first admission, every term.
+    pub places: Vec<PlacedTerms>,
+    /// (seconds, host, owner's cpu in milli-cores): every reading the
+    /// record logged, which is each one that differed from the last. By
+    /// host, since a replay without one of the round's machines numbers
+    /// the others differently.
+    pub owner: Vec<(f64, String, u32)>,
+}
+
+/// A `place` event with every machine's terms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedTerms {
+    pub name: String,
+    pub on: usize,
+    pub terms: Vec<Term>,
+}
+
+/// One machine's terms in a `place` event (`record::Term`), as compared.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Term {
+    pub on: usize,
+    pub run: f64,
+    pub harm: f64,
+    pub risk: f64,
+    pub fits: bool,
+}
+
+/// The record's plan names its nodes by id; its events use the ids.
+fn start_of(v: &Value, history: PathBuf, profiles: &[Profile]) -> Option<Start> {
+    let nodes = v.get("plan")?.get("nodes")?.as_array()?;
+    let mut names = BTreeMap::new();
+    let mut shapes = BTreeMap::new();
+    for n in nodes {
+        let id = n.get("id")?.as_u64()?;
+        let name = n.get("name")?.as_str()?.to_string();
+        if let Some(s) = n.get("shape").and_then(Value::as_str) {
+            shapes.insert(name.clone(), Shape(u64::from_str_radix(s, 16).ok()?));
+        }
+        names.insert(id, name);
+    }
+    let events = v.get("events")?.as_array()?;
+    let first_start = events
+        .iter()
+        .filter(|e| e["kind"] == "start")
+        .filter_map(|e| e["t"].as_f64())
+        .next()
+        .unwrap_or(0.0);
+    let places = events
+        .iter()
+        // the first admission's placements all come before its first start
+        .take_while(|e| e["t"].as_f64().is_some_and(|t| t <= first_start))
+        .filter(|e| e["kind"] == "place")
+        .filter_map(|e| {
+            Some(PlacedTerms {
+                name: names.get(&e["node"].as_u64()?)?.clone(),
+                on: e["on"].as_u64()? as usize,
+                terms: e["terms"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|t| {
+                        Some(Term {
+                            on: t["on"].as_u64()? as usize,
+                            run: t["run"].as_f64()?,
+                            harm: t["harm"].as_f64()?,
+                            risk: t["risk"].as_f64()?,
+                            fits: t["fits"].as_bool()?,
+                        })
+                    })
+                    .collect(),
+            })
+        })
+        .collect();
+    let owner = events
+        .iter()
+        .filter(|e| e["kind"] == "reading")
+        .filter_map(|e| {
+            Some((
+                e["t"].as_f64()?,
+                profiles.get(e["on"].as_u64()? as usize)?.host.clone(),
+                e["owner_cpu_milli"].as_u64()? as u32,
+            ))
+        })
+        .collect();
+    Some(Start {
+        history,
+        shapes,
+        places,
+        owner,
+    })
 }
 
 /// One `place` line: where a job went and each machine's `run` term.
@@ -180,7 +292,12 @@ pub struct Set {
     pub dir: PathBuf,
     /// Topological: every node after its dependencies, ties by name.
     pub dag: Vec<DagNode>,
+    /// The rounds run with today's policy, which a replay is judged on.
     pub runs: Vec<RecordedRun>,
+    /// Rounds of the same set run with another policy
+    /// (`triskaidekaphile-pool+KNOB=V,…`): the same builds on the same
+    /// machines, so the truth learns from them too.
+    pub others: Vec<RecordedRun>,
     /// Nix's machines file for its rounds, from `env.txt`.
     pub nix_machines: Vec<NixMachine>,
     /// Nix's rounds, where it ran: `nix-pool-full` or `nix-pool`.
@@ -435,6 +552,7 @@ impl Set {
             .ok_or("no set name")?
             .to_string();
         let mut runs = Vec::new();
+        let mut others = Vec::new();
         let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
             .map_err(|e| format!("{}: {e}", dir.display()))?
             .filter_map(|e| e.ok().map(|e| e.path()))
@@ -481,8 +599,19 @@ impl Set {
                 });
                 continue;
             }
-            let Some(tag) = file.strip_suffix("-triskaidekaphile-pool.json") else {
+            let Some((tag, variant)) = file
+                .strip_suffix(".json")
+                .filter(|f| !f.ends_with(".history"))
+                .and_then(|f| f.split_once("-triskaidekaphile-pool"))
+            else {
                 continue;
+            };
+            // other variants (`-grpc`, `-ram`, `-disk`) differ in what the
+            // model does not see, or in transport, and are left out as before
+            let other = match variant {
+                "" => false,
+                v if v.starts_with('+') => true,
+                _ => continue,
             };
             let Some(round) = Round::parse(tag) else {
                 continue;
@@ -490,6 +619,13 @@ impl Set {
             let v: Value =
                 serde_json::from_slice(&std::fs::read(f).map_err(|e| format!("{file}: {e}"))?)
                     .map_err(|e| format!("{file}: {e}"))?;
+            let policy = match v.get("settings").and_then(Value::as_array) {
+                Some(all) => Policy::with(all.iter().filter_map(Value::as_str)),
+                None => Policy::of_difference_record(
+                    v.get("policy").and_then(Value::as_str).unwrap_or("today's"),
+                ),
+            }
+            .map_err(|e| format!("{file}: {e}"))?;
             let log = std::fs::read_to_string(f.with_extension("log")).unwrap_or_default();
             let profiles: Vec<Profile> = match v.get("executors").and_then(Value::as_array) {
                 Some(es) if !es.is_empty() => es.iter().filter_map(profile_record).collect(),
@@ -535,16 +671,30 @@ impl Set {
             let makespan = jobs.iter().map(|j| j.end).fold(0.0, f64::max);
             let first_round = first_round(&log, &profiles);
             let first_places = first_places(&log, &profiles);
-            runs.push(RecordedRun {
+            let history = f.with_extension("history.json");
+            let start = history
+                .is_file()
+                .then(|| start_of(&v, history, &profiles))
+                .flatten();
+            let run = RecordedRun {
                 round,
+                variant: variant.to_string(),
+                policy,
                 profiles,
                 jobs,
                 makespan,
                 first_round,
                 first_places,
-            });
+                start,
+            };
+            if other {
+                others.push(run);
+            } else {
+                runs.push(run);
+            }
         }
         runs.sort_by_key(|r| r.round);
+        others.sort_by_key(|r| r.round);
         nix_runs.sort_by_key(|r| r.round);
         let dag = read_dag(&dag_path, &pnames)?;
         let env = std::fs::read_to_string(dir.join("env.txt")).unwrap_or_default();
@@ -553,6 +703,7 @@ impl Set {
             dir,
             dag,
             runs,
+            others,
             nix_machines: nix_machines(&env),
             nix_runs,
         })
@@ -594,6 +745,11 @@ impl Set {
             .collect();
         t.borrow(&others);
         t
+    }
+
+    /// Every recorded run, whatever its policy.
+    pub fn all_runs(&self) -> impl Iterator<Item = &RecordedRun> {
+        self.runs.iter().chain(&self.others)
     }
 
     /// The rounds compared against: all but the warm-up.

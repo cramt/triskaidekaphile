@@ -37,6 +37,12 @@ took 781–870 s on luna and 1,060–1,079 s on Callisto. In r3 both variants se
 it to Callisto, and in r1 knee 1 did. With it on luna, those rounds would
 likely have ended near 900 s.
 
+*Later:* rhystic-tracker ranked first in those rounds and took luna as the
+first long build placed. Ordering the jobs near the top rank by when the
+last of them ends puts cockatrice on luna from all six saved histories,
+and the replays end at a median 931.4 s against 1,049.6
+(docs/research/simulator.md, "The head's order").
+
 **The predictions: right in direction, wrong in level.**
 - **P1** predicted 1,727.5 s (1,426.7–2,219.3); real mean 1,085.7.
 - **P2** predicted 1,520.5 s (1,321.1–2,084.7); real mean 1,010.2.
@@ -65,3 +71,22 @@ likely have ended near 900 s.
 - **Gate 2 fails here** (median round +14.4%, against 5% for mixed). The
   cause is open. Candidates are the load readings the model generates and
   the speed probe at the start of each run.
+
+*Later: the cause was the history.* The replay rebuilt each round's history
+from empty, replaying only today's policy's rounds. The real rounds read
+one history file that both variants wrote, so r2 started from what r1's
+knee-1 run had learned. Replayed from the saved `rN-*.history.json`, with
+the recorded owner readings and the variant rounds in the truth, each
+round's first admission matches its record decision for decision (15 of
+15 placements, every term), and the rounds land at:
+
+| | r1 | r2 | r3 |
+|---|---|---|---|
+| real | 1,163.5 | 994.8 | 1,083.7 |
+| sim median | 1,117.8 | 954.1 | 1,107.0 |
+| off | -3.9% | -4.1% | +2.1% |
+| real in sim p5–p95 | yes | yes | yes |
+| builds per machine, real / sim | 2,11 / 2,11 | 4,9 / 4,9 | 11,2 / 11,2 |
+
+Gate 2 holds on this set. docs/research/simulator.md ("Gate 2 from saved
+histories") has which part of the fix moved what.

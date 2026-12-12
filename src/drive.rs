@@ -21,7 +21,7 @@ use crate::history::{History, JobKind, Measured, Subject};
 use crate::load::{Lending, Reading};
 use crate::place::{NodeInputs, Placer, Running};
 use crate::plan::{Class, NodeId, Plan, Via};
-use crate::policy::Policy;
+use crate::policy::{HeadOrder, Policy};
 use crate::record::{self, Ending, ExecutorRecord, Log, PlanRecord, What};
 use crate::sched::{Admission, ExecutorId, Health, Outcome, Scheduler, State};
 use crate::scratch::Scratch;
@@ -225,6 +225,9 @@ pub struct Report {
     /// writes them; empty when none do. Recorded so a bench variant can be
     /// seen to have run with its setting (update-8 was an A/A test).
     pub policy: String,
+    /// Every decision constant, as `--set` takes them (`Policy::settings`):
+    /// `policy` is read against the defaults of the day, which move.
+    pub settings: Vec<String>,
 }
 
 /// Whether `n`'s outputs will be wanted at home anyway: they are roots, or
@@ -616,6 +619,7 @@ impl<'a> Core<'a> {
         world.start();
         let mut report = Report {
             policy: policy.describe(),
+            settings: policy.settings(),
             ..Report::default()
         };
         let total = plan.nodes.len();
@@ -968,7 +972,13 @@ impl<'a> Core<'a> {
             log: !quiet,
             events: Some(log),
         };
-        let admitted = sched.admit(|n, views| placer.place(n, views));
+        let admitted = sched.admit_ordering(
+            |head, views| match policy.head_order {
+                HeadOrder::Rank => {}
+                HeadOrder::SoonestEnd => placer.order_head(head, views),
+            },
+            |n, views| placer.place(n, views),
+        );
         for node in sched.take_nowhere() {
             log.borrow_mut()
                 .push(world.now(), What::Nowhere { node: node.0 });

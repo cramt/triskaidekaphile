@@ -91,6 +91,23 @@ lane: no lower-ranked CPU job starts before it. Without the reservation, a
 stream of small builds could keep a big build on the critical path waiting
 forever. Network jobs are not held back by it.
 
+**The head in the order that ends it soonest.** The ready jobs within 75%
+of the top ready rank go first, but not always in rank order. Each order
+of the first four is placed greedily as a trial, and the order whose last
+job is expected to end soonest wins. An end is wait, staging, `run × risk`
+and the harm the job does to critical jobs already there. Ties keep rank
+order. In rank order, the first long build takes its best machine even
+where another needs it more. In `mixed2` r1 and r3, rhystic-tracker
+(about 850 s on either machine) took luna, and cockatrice (781-870 s on
+luna, 1,060-1,079 s on Callisto) went to Callisto and ended the run. The
+share is wider than the critical path's 90% because a rank is one
+machine's estimate: from one of `mixed2`'s histories, cockatrice ranked
+under 90% of rhystic-tracker. Replayed from `mixed2`'s six saved
+histories, ordering the head takes the set 6.1% less seed for seed (median
+1,049.6 s to 931.4), and puts cockatrice on luna in all 300 replays
+against 200. `--set head_order=rank` turns it off
+(docs/research/simulator.md, "The head's order").
+
 **Feed idle cpu.** Upward rank assumes a job can start as soon as its inputs
 are ready, and two lanes break that. With learned costs, the toolchain
 downloads rank above every crate download and fill the network lane. The cpu
