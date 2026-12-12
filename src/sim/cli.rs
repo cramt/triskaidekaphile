@@ -252,8 +252,17 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                         v.sort();
                         *placements.entry(v.join(" ")).or_default() += 1;
                     }
+                    // on a set of many similar builds nearly every seed places
+                    // them differently, so the whole map is only worth
+                    // printing when asked; mixed-1's two long builds read
+                    // fine from the most common placement alone
+                    let commonest = placements
+                        .iter()
+                        .max_by_key(|&(_, &k)| k)
+                        .map(|(p, &k)| format!("{p} ({k} of {} seeds)", j.long_on.len()))
+                        .unwrap_or_default();
                     println!(
-                        "  {:>6} fitted share of build seconds {:.0}%, last build fitted in {:.0}% of seeds, second runs median {}; long builds won on: {placements:?}",
+                        "  {:>6} fitted share of build seconds {:.0}%, last build fitted in {:.0}% of seeds, second runs median {}; {} placements of the long builds, commonest: {commonest}",
                         j.round.tag(),
                         100.0 * j.fitted.iter().map(|f| f.0).sum::<f64>() / n,
                         100.0 * j.fitted.iter().filter(|f| f.1).count() as f64 / n,
@@ -261,7 +270,11 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                             &j.races.iter().map(|&r| r as f64).collect::<Vec<_>>(),
                             0.5
                         ),
+                        placements.len(),
                     );
+                    if verbose {
+                        println!("         long builds won on: {placements:?}");
+                    }
                 }
             }
             Ok(true)

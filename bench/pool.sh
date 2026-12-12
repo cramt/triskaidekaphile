@@ -39,6 +39,11 @@ pool_file=/run/build-pool/machines
 only=${TRISKAIDEKAPHILE_BENCH_HOSTS:-}
 # a tmpfs path none of whose parents is world-writable (Nix refuses /dev/shm)
 ram_dir=${TRISKAIDEKAPHILE_BENCH_RAM_DIR:-/run/tk-nix-build}
+# A run that outlives this is killed and marked FAILED instead of holding the
+# set: in wide-today1 a daemon GC left Nix waiting on a build that never
+# started, for 10 minutes before it was killed by hand. mixed runs take
+# ~2,100 s, so raise it for them.
+run_timeout=${TRISKAIDEKAPHILE_BENCH_RUN_TIMEOUT:-1800}
 # extra `--option NAME VALUE` pairs for every nix-* variant, e.g.
 # "build-poll-interval 1": nixconf's 5 slows Nix's waits for a remote slot
 # (docs/research/build-overheads.md)
@@ -200,12 +205,12 @@ run() {
       # what this run planned from, so the simulator can replay it
       # (docs/research/simulator.md, step 0)
       [ -f "$history" ] && cp "$history" "$out/$tag-$variant.history.json"
-      "${cmd[@]}" >"$out/$tag-$variant.log" 2>&1 || status=FAILED
+      timeout --kill-after=60 "$run_timeout" "${cmd[@]}" >"$out/$tag-$variant.log" 2>&1 || status=FAILED
       ;;
     *)
       # each build's start, stop and machine, timestamped: the simulator's
       # Nix baseline is checked against them
-      if ! "${cmd[@]}" --log-format internal-json 2>&1 >/dev/null \
+      if ! timeout --kill-after=60 "$run_timeout" "${cmd[@]}" --log-format internal-json 2>&1 >/dev/null \
         | python3 -I "$(dirname "$(realpath "$0")")/sim/stamp.py" "$out/$tag-$variant.events.jsonl" "$out/$tag-$variant.log"; then
         status=FAILED
       fi

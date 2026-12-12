@@ -37,6 +37,9 @@
 # 57-68 s instead of 340-416 (update-9).
 set -euo pipefail
 bench_dir=$(dirname "$(realpath "$0")")
+# a run that outlives this is killed and marked FAILED instead of holding the
+# set (a daemon GC wedged a Nix run in wide-today1)
+run_timeout=${TK_UPDATE_RUN_TIMEOUT:-1800}
 export LC_ALL=C
 
 rounds=${1:?rounds}
@@ -145,7 +148,7 @@ run() {
     nix)
       # each build's start, stop and machine, timestamped, for the
       # simulator's Nix baseline (docs/research/simulator.md, step 0)
-      if ! (cd "$checkout" && nix build --no-link --log-format internal-json --builders "$(IFS=';'; echo "${nix_builders[*]}")" "${attrs[@]}") 2>&1 >/dev/null \
+      if ! (cd "$checkout" && timeout --kill-after=60 "$run_timeout" nix build --no-link --log-format internal-json --builders "$(IFS=';'; echo "${nix_builders[*]}")" "${attrs[@]}") 2>&1 >/dev/null \
         | python3 -I "$bench_dir/sim/stamp.py" "$out/$tag-$variant.events.jsonl" "$log"; then
         status=FAILED
       fi
@@ -172,7 +175,7 @@ run() {
       [ "$variant" = tk-old ] && bin=$(realpath "${TK_OLD:?TK_OLD: the other triskaidekaphile}")
       drvs=$("$iets" eval-jobs --impure -E "$expr" 2>"$log.eval" | jq -r '.drvPath // empty')
       # shellcheck disable=SC2086
-      "$bin" build "${extra[@]}" --history "$history" --trace "$out/$tag-$variant.json" "${tk_stores[@]}" $drvs >"$log" 2>&1 \
+      timeout --kill-after=60 "$run_timeout" "$bin" build "${extra[@]}" --history "$history" --trace "$out/$tag-$variant.json" "${tk_stores[@]}" $drvs >"$log" 2>&1 \
         || status=FAILED
       rm -rf "$ram"
       ;;
@@ -183,7 +186,7 @@ run() {
       [ "$variant" = tk-stream-wide ] && wide=(--net-slots 64)
       # one process: eval-jobs' worker processes cannot share one feed
       IETS_DRV_FEED=/dev/fd/3 "$iets" eval-jobs --max-memory-size 0 --impure -E "$expr" 3>&1 >/dev/null 2>"$log.eval" \
-        | "$tk" stream "${wide[@]}" --history "$history" --trace "$out/$tag-$variant.json" "${tk_stores[@]}" >"$log" 2>&1 \
+        | timeout --kill-after=60 "$run_timeout" "$tk" stream "${wide[@]}" --history "$history" --trace "$out/$tag-$variant.json" "${tk_stores[@]}" >"$log" 2>&1 \
         || status=FAILED
       ;;
   esac
