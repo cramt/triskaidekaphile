@@ -117,8 +117,10 @@ DRV paths
   measured against the job's slack, `harm` is what a placement does to the
   critical jobs already running, and `risk` is the host's overrun quantile
   times how much the estimate's source is doubted. A spare machine only
-  gets what the build machines cannot start. The why and the numbers:
-  `docs/explanation/executors.md`.
+  gets what the build machines cannot start. The order of the jobs near
+  the top rank (`order_head`) is chosen by placing each order of the first
+  four as a trial and keeping the one whose last job ends soonest. The why and the
+  numbers: `docs/explanation/executors.md` and `scheduling.md`.
 - `load.rs`: what a machine has free now. A sampler on each machine reports,
   every 5 s, the cpu its owner uses, the cpu the Nix daemon's builds use and
   the memory builds could have; a build machine lends all of that, a spare
@@ -146,8 +148,9 @@ DRV paths
   `World::now`, so a scripted or simulated world gets the same decisions
   (`docs/research/simulator.md`).
 - `policy.rs`: the decisions' constants (stragglers, race and hedge
-  margins, the crowding knee, attempts), each with the case for its
-  value. A real run keeps the defaults; `triskaidekaphile sim SET --set
+  margins, the crowding knee, attempts, the head's order), each
+  with the case for its value. A real run keeps the defaults unless given
+  `--set`, and records every one; `triskaidekaphile sim SET --set
   knob=value` replays a set with one changed, and a knob it does not know
   is an error.
 - `run.rs`: the real `World`. Admitted jobs run on scoped threads and their

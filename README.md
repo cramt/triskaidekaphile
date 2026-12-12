@@ -94,7 +94,11 @@ Replayed from each round's saved history, the simulator lands within
 decision for decision. From the same history the variant is never more
 than 0.7% ahead. Its rounds won because each started from a different
 history, so the default knee stays at 1.5 (docs/research/simulator.md,
-question 4).
+question 4). What decided the rounds was where cockatrice went. The jobs
+near the top rank are now placed in the order whose last one ends
+soonest, not rank order. Replayed from the same six histories, that takes
+the set 6.1% less (median 931.4 s against 1,049.6) and puts cockatrice on
+luna every time. Prediction P11 is written for the set that confirms it.
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):

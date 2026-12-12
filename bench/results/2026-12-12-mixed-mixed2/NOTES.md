@@ -37,6 +37,12 @@ took 781–870 s on luna and 1,060–1,079 s on Callisto. In r3 both variants se
 it to Callisto, and in r1 knee 1 did. With it on luna, those rounds would
 likely have ended near 900 s.
 
+*Later:* rhystic-tracker ranked first in those rounds and took luna as the
+first long build placed. Ordering the jobs near the top rank by when the
+last of them ends puts cockatrice on luna from all six saved histories,
+and the replays end at a median 931.4 s against 1,049.6
+(docs/research/simulator.md, "The head's order").
+
 **The predictions: right in direction, wrong in level.**
 - **P1** predicted 1,727.5 s (1,426.7–2,219.3); real mean 1,085.7.
 - **P2** predicted 1,520.5 s (1,321.1–2,084.7); real mean 1,010.2.

@@ -81,8 +81,9 @@ pub struct RecordedRun {
     /// The bench's variant, as its file names it after
     /// `triskaidekaphile-pool` (`+KNOB=V,…`); empty for the set's main one.
     pub variant: String,
-    /// The decisions' constants it ran with: a version 2 record says, and
-    /// anything older ran the default.
+    /// The decisions' constants it ran with: as the record lists them, or,
+    /// for one that lists only what differed from the default, those
+    /// differences on the defaults of its day (`Policy::of_difference_record`).
     pub policy: Policy,
     /// The first is home.
     pub profiles: Vec<Profile>,
@@ -618,10 +619,13 @@ impl Set {
             let v: Value =
                 serde_json::from_slice(&std::fs::read(f).map_err(|e| format!("{file}: {e}"))?)
                     .map_err(|e| format!("{file}: {e}"))?;
-            let policy = match v.get("policy").and_then(Value::as_str) {
-                None | Some("today's") => Policy::default(),
-                Some(p) => Policy::with(p.split(' ')).map_err(|e| format!("{file}: {e}"))?,
-            };
+            let policy = match v.get("settings").and_then(Value::as_array) {
+                Some(all) => Policy::with(all.iter().filter_map(Value::as_str)),
+                None => Policy::of_difference_record(
+                    v.get("policy").and_then(Value::as_str).unwrap_or("today's"),
+                ),
+            }
+            .map_err(|e| format!("{file}: {e}"))?;
             let log = std::fs::read_to_string(f.with_extension("log")).unwrap_or_default();
             let profiles: Vec<Profile> = match v.get("executors").and_then(Value::as_array) {
                 Some(es) if !es.is_empty() => es.iter().filter_map(profile_record).collect(),

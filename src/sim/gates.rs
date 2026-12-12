@@ -1,7 +1,6 @@
 //! The simulator's checks against the recorded sets
 //! (`docs/research/simulator.md`, "Validation"), as numbers.
 
-use crate::policy::Policy;
 use std::fmt;
 
 use super::closed;
@@ -165,7 +164,7 @@ impl Gate2 {
         let set = Set::load(name)?;
         Ok(Gate2 {
             set: name.to_string(),
-            judged: closed::judge(&set, seeds, Policy::default(), Default::default()),
+            judged: closed::judge(&set, seeds, closed::Decide::AsRan, Default::default()),
             median_bound,
             first: closed::warmup_first_round(&set),
             saved_first: set
@@ -326,10 +325,11 @@ pub fn gate3(seeds: u64) -> Result<Gate3, String> {
         .makespan;
         makespans.push((name.to_string(), steady_nix_wall(&set), sim, quiet));
         if name.ends_with("full2") || name.ends_with("two1") {
-            let tk: Vec<f64> = closed::judge(&set, seeds, Policy::default(), Default::default())
-                .iter()
-                .map(closed::Judged::median)
-                .collect();
+            let tk: Vec<f64> =
+                closed::judge(&set, seeds, closed::Decide::AsRan, Default::default())
+                    .iter()
+                    .map(closed::Judged::median)
+                    .collect();
             versus.push((name.to_string(), super::truth::median(&tk), sim));
         }
     }
@@ -454,6 +454,32 @@ mod tests {
                 .map(|j| (j.real, j.median(), j.builds()))
                 .collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn mixed2_r3_gives_cockatrice_luna_once_the_head_is_ordered() {
+        // r3 ran in rank order: rhystic-tracker took luna, cockatrice went
+        // to Callisto (1,079 s there against 781-870 on luna), the round
+        // took 1,083.7 s
+        use crate::policy::Policy;
+        let set = Set::load("2026-12-12-mixed-mixed2").unwrap();
+        let r3: Vec<_> = set.rounds().filter(|r| r.round == Round::Nth(3)).collect();
+        let cockatrice_on = |p: Policy| {
+            let j = &closed::judge_these_for_test(&set, &r3, 4, p)[0];
+            let on: Vec<usize> = j
+                .long_on
+                .iter()
+                .flatten()
+                .filter(|(n, _)| n.starts_with("cockatrice"))
+                .map(|&(_, on)| on)
+                .collect();
+            (on, j.median())
+        };
+        let (on, ranked) = cockatrice_on(Policy::with(["head_order=rank"]).unwrap());
+        assert!(on.iter().all(|&e| e == 1), "{on:?}");
+        let (on, ordered) = cockatrice_on(Policy::default());
+        assert!(on.iter().all(|&e| e == 0), "{on:?}");
+        assert!(ordered < ranked * 0.9, "{ordered} against {ranked}");
     }
 
     #[test]

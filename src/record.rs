@@ -31,6 +31,8 @@ pub struct Record<'a> {
     pub history_sha256: Option<&'a str>,
     /// `run::Report::policy`.
     pub policy: &'a str,
+    /// `run::Report::settings`.
+    pub settings: &'a [String],
     pub events: &'a [Event],
     pub jobs: &'a [TraceEntry],
 }
@@ -413,6 +415,7 @@ impl crate::run::Report {
             executors: &self.executors,
             history_sha256: history.map(|h| h.sha256.as_str()),
             policy: &self.policy,
+            settings: &self.settings,
             events: &self.events,
             jobs: &self.trace,
         }

@@ -770,7 +770,10 @@ bound, and the older sets are the ones that miss. `cargo test` holds the
 exact first admissions and `mixed2`'s 5% bound.
 
 Every policy question below that is asked of `mixed2` or `wide-today1`
-replays their rounds from these saved histories, with `--lose` too. Each variant is replayed
+replays their rounds from these saved histories, with `--lose` too. The
+gates replay each round with the policy it ran (`--as-ran`), so a change
+to the decisions does not move them; a policy question replays today's
+code. Each variant is replayed
 from the same file as today's policy. A set of the variant alone would
 start from its own warm-up, so this is the paired comparison that the
 bench's shared history also made.
@@ -1241,6 +1244,86 @@ right for some histories and wrong for others (r1+ against r1). Both
 pieces of evidence say the knee is a small lever. The placement is a
 separate problem with its own fix.
 
+#### The head's order
+
+The records show why cockatrice went to Callisto. Ready jobs are admitted
+highest rank first, each to its best machine as it comes, and a rank is
+home's estimate. In r1 and r3, rhystic-tracker ranks above cockatrice, so
+it is placed first and takes luna. In r3 that was 649 s × risk 1.05 there
+against 712 × 1.23 on Callisto. Cockatrice then sees luna crowded
+(1,313 s, and 741 s of harm to rhystic-tracker) and takes Callisto (767 s,
+real 1,079). In r2 cockatrice ranks first and gets luna. The estimates
+were not the obstacle in r3: by them, cockatrice on luna then
+rhystic-tracker on Callisto ends at 875 s, against 942 s for the pair as
+placed. Admission order chose the pair.
+
+`Placer::order_head` (`head_order=soonest_end`, the default) takes the
+ready jobs ranked within `ORDERED_SHARE` (0.75) of the top. It tries every
+order of the first four. Each order is placed greedily through the
+placer's own choice, as a trial, and the order whose last job is expected
+to end soonest is kept. An end is `wait + ship + run × risk + harm`, and
+ties keep rank order. Four jobs is 24 trials. On the wide bench the head
+is many similar builds, and beyond four their order matters little.
+
+The share is wider than the critical path's 0.9 because a rank is one
+machine's estimate. From r3+'s history, cockatrice ranked under 90% of
+rhystic-tracker, though on luna the two take about as long (781-870 s
+against 795-876). At 0.9 it stayed outside the head, so rhystic-tracker
+still took luna first. At 0.75, `mixed2`'s replays take 3.2% [2.4, 4.0]
+less than at 0.9. `wide-today1` and `mixed-1` change by 0.0%, and 0.6 or
+0.5 add nothing.
+
+`--set head_order=rank` is the old behaviour. A record now lists every
+knob (`settings`). A record without that list is read with the knobs
+added since at their earlier behaviour (`Policy::of_difference_record`).
+The gates replay each round with the policy it ran (`sim SET --as-ran`).
+Their numbers do not move, and nor do the five scripted plans' golden
+logs in `tests/data/drive/`: no head there has two jobs whose order
+matters.
+
+Paired against rank order, the same starts and seeds:
+
+| | `mixed2` (6 starts) | `wide-today1` | `mixed-1` |
+|---|---|---|---|
+| rank order, median (p5-p95) | 1,049.6 (865.1-1,150.0) | 209.7 (183.1-245.0) | 1,727.5 (1,426.7-2,219.3) |
+| ordered head, median (p5-p95) | **931.4 (851.8-1,135.5)** | 207.6 (182.4-244.0) | 1,727.5 (1,426.7-2,219.3) |
+| paired, credit 1 | **-6.1% [-7.1, -5.1]** | -0.7% [-1.1, -0.3] | 0.0% |
+| paired, credit 1.25 | -6.4% [-7.4, -5.3] | -0.3% [-0.8, 0.1] | 0.0% |
+| Callisto lost at 25 / 50 / 75% | 1,454.7 / 1,431.6 / 1,435.5 (rank: 1,447.9 / 1,434.8 / 1,482.0) | 309.8 / 299.5 / 273.2 (rank: 315.9 / 299.1 / 273.4) | unchanged |
+| cockatrice wins on luna | 300 of 300 (rank: 200) | | |
+
+- From each start, with today's policy: r1 1,117.5 s, r2 954.1, r3 920.2
+  (real 1,083.7, in rank order), r1+ 907.3, r2+ 924.8, r3+ 902.6 (was
+  1,101.9). r1 and r2 do not change. From r1's history Callisto's risk is
+  3.0, so every order puts both long builds on luna, and the race at
+  190 s splits them. From r2's, cockatrice already ranks first.
+- `cargo test` holds the r3 case
+  (`mixed2_r3_gives_cockatrice_luna_once_the_head_is_ordered`) and the
+  placer's trial (`the_long_build_that_needs_a_machine_more_gets_it_first`).
+- On `wide-today1`, today's policy still holds gate 2's bounds: -2.4,
+  -5.4, +9.8, +2.5 and -2.8% by round, median round 2.8%, builds per
+  machine within ±2 in every round, and 4 of 5 rounds within p5-p95 (r3's
+  186.0 against a p5 of 188.9).
+- **What is left is the estimates.** Cockatrice's Callisto estimate is
+  1.4x low (767 s at r3 against 1,079 real). The bench's shared history
+  learned it partly from the knee-1 rounds. Those de-crowd a run by
+  charged cores over 4 (1.72 at the start of r1+'s cockatrice, with two
+  small builds beside it), where today's policy re-crowds by charged cores
+  over 6. A history learned under one knee is self-consistent, and the
+  bench's mixed two. Rank order took the larger share of the loss.
+
+**The knee, again, with the head ordered.** Knee 1 against today's,
+paired: `mixed2` +0.1% [0.0, 0.1] (0.0% at 1.25), `wide-today1` +0.8%
+[-0.1, 1.6] (+0.1% at 1.25), `mixed-1` -3.2% [-5.7, -0.6] (-0.9% at
+1.25). With Callisto lost at 25 / 50 / 75%: `mixed2` 1,454.2 / 1,431.0 /
+1,434.3 (today's 1,454.7 / 1,431.6 / 1,435.5), `wide-today1` 306.4 /
+286.2 / 264.0 (309.8 / 299.5 / 273.2), `mixed-1` 1,907.8 / 1,977.5 /
+2,022.4 (1,918.0 / 1,965.6 / 1,966.3). It is neutral on the two validated
+sets with no loss. It gains 1-4% on `wide-today1` with Callisto lost. On
+the rebuilt set it gains with no loss and loses up to 2.9% with one. The
+default stays at 1.5. With races and hedges off as well, it is 3.1%
+slower on `mixed2` and 4.1% slower on `mixed-1` at 1.25, so those stay.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -1343,6 +1426,8 @@ always runs `Policy::default()`.
 | P8 | `wide`, Callisto switched off at about 50% of each round, not back | today's | 290.4 s | 250.4-345.8 | no job fails; Nix in the same rounds does not finish within 2 hours unless its ssh gets `ServerAliveInterval` |
 | P9 | `mixed`, Callisto switched off at about 50% of each round, not back | today's | 1,965.6 s | 1,602.0-2,941.7 | no job fails; P2's variant takes 2,268.2 (1,766.1-2,644.4) |
 | P10 | the warm-up of P3's set (empty history) | today's | 227.3 s | 208.6-256.2 | a perfect cold prior would take 212.8 |
+| P11 | `mixed`, luna + Callisto, 3 rounds, `TRISKAIDEKAPHILE_BENCH_VARIANTS="nix-pool-full triskaidekaphile-pool triskaidekaphile-pool+head_order=rank"` | today's (the head ordered) | 931.4 s | 851.8-1,135.5 | cockatrice wins on luna in every replay (300 of 300). Replayed from `mixed2`'s six saved starts, since a set's rounds start from what earlier rounds learned |
+| P12 | P11's set | `head_order=rank` (before this change) | 1,049.6 s | 865.1-1,150.0 | cockatrice on luna in 67% of replays (200 of 300). P11 is 6.1% [5.1, 7.1] under it seed for seed, which one set cannot resolve: the check is each range, and where cockatrice goes |
 
 ## Risks
 

@@ -57,6 +57,16 @@ pub struct Hedge {
     pub margin: Factor,
 }
 
+/// The order the head (`sched::ORDERED_SHARE`) is placed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadOrder {
+    /// Highest rank first, each job to its best machine as it comes.
+    Rank,
+    /// Each order tried, the one whose last job is expected to end soonest
+    /// (`place::Placer::order_head`).
+    SoonestEnd,
+}
+
 /// Every decision constant a run reads from here.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Policy {
@@ -109,6 +119,12 @@ pub struct Policy {
     /// failure: enough to ride out one lost machine and a stale connection
     /// to another.
     pub max_attempts: u32,
+    /// In rank order, the first long build takes its best machine even
+    /// where another long build needs it more: in mixed2 r1 and r3,
+    /// rhystic-tracker (about 850 s on either machine) took luna, and
+    /// cockatrice (781-870 s on luna, 1,060-1,079 s on Callisto) went to
+    /// Callisto and ended the run.
+    pub head_order: HeadOrder,
 }
 
 impl Default for Policy {
@@ -124,6 +140,7 @@ impl Default for Policy {
             }),
             full_speed_per_core: Factor(1.5),
             max_attempts: 3,
+            head_order: HeadOrder::SoonestEnd,
         }
     }
 }
@@ -139,10 +156,11 @@ pub enum Knob {
     HedgeMargin,
     FullSpeedPerCore,
     MaxAttempts,
+    HeadOrder,
 }
 
 impl Knob {
-    pub const ALL: [Knob; 8] = [
+    pub const ALL: [Knob; 9] = [
         Knob::StragglerFactor,
         Knob::StragglerMinOver,
         Knob::RaceMargin,
@@ -151,6 +169,7 @@ impl Knob {
         Knob::HedgeMargin,
         Knob::FullSpeedPerCore,
         Knob::MaxAttempts,
+        Knob::HeadOrder,
     ];
 
     pub fn name(self) -> &'static str {
@@ -163,6 +182,7 @@ impl Knob {
             Knob::HedgeMargin => "hedge_margin",
             Knob::FullSpeedPerCore => "full_speed_per_core",
             Knob::MaxAttempts => "max_attempts",
+            Knob::HeadOrder => "head_order",
         }
     }
 }
@@ -253,6 +273,13 @@ impl Policy {
                     .filter(|&n| n >= 1)
                     .ok_or_else(|| err(format!("{v} is not a count of 1 or more")))?
             }
+            Knob::HeadOrder => {
+                self.head_order = match v {
+                    "rank" => HeadOrder::Rank,
+                    "soonest_end" => HeadOrder::SoonestEnd,
+                    v => return Err(err(format!("{v} is not rank or soonest_end"))),
+                }
+            }
         }
         Ok(())
     }
@@ -266,6 +293,59 @@ impl Policy {
         let mut p = Policy::default();
         for s in settings {
             p.set(s)?;
+        }
+        Ok(p)
+    }
+
+    /// One knob as `--set` takes it.
+    fn setting(&self, k: Knob) -> String {
+        let f = |x: Option<Factor>| x.map_or("off".to_string(), |x| x.get().to_string());
+        let v = match k {
+            Knob::StragglerFactor => self.straggler_factor.get().to_string(),
+            Knob::StragglerMinOver => self.straggler_min_over.as_secs_f64().to_string(),
+            Knob::RaceMargin => f(self.race_margin),
+            Knob::IdleRaceMargin => f(self.idle_race_margin),
+            Knob::HedgeShare => self
+                .hedge
+                .map_or("off".to_string(), |h| h.share.get().to_string()),
+            // with hedging off there is no margin to set
+            Knob::HedgeMargin => match self.hedge {
+                Some(h) => h.margin.get().to_string(),
+                None => return String::new(),
+            },
+            Knob::FullSpeedPerCore => self.full_speed_per_core.get().to_string(),
+            Knob::MaxAttempts => self.max_attempts.to_string(),
+            Knob::HeadOrder => match self.head_order {
+                HeadOrder::Rank => "rank".into(),
+                HeadOrder::SoonestEnd => "soonest_end".into(),
+            },
+        };
+        format!("{k}={v}")
+    }
+
+    /// Every knob as `--set` takes it, so a record says what ran even
+    /// after the defaults move; `Policy::with` of them gives this policy
+    /// back.
+    pub fn settings(&self) -> Vec<String> {
+        Knob::ALL
+            .into_iter()
+            .map(|k| self.setting(k))
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    /// What a record that lists only what differed from the default (its
+    /// `policy`, and no `settings`) ran: those differences on the
+    /// defaults of its day, which had no knobs added since.
+    pub fn of_difference_record(policy: &str) -> Result<Policy, String> {
+        let mut p = Policy {
+            head_order: HeadOrder::Rank,
+            ..Policy::default()
+        };
+        if policy != "today's" {
+            for s in policy.split(' ') {
+                p.set(s)?;
+            }
         }
         Ok(p)
     }
@@ -311,6 +391,9 @@ impl Policy {
         if self.max_attempts != d.max_attempts {
             out.push(format!("max_attempts={}", self.max_attempts));
         }
+        if self.head_order != d.head_order {
+            out.push(self.setting(Knob::HeadOrder));
+        }
         if out.is_empty() {
             "today's".into()
         } else {
@@ -349,5 +432,34 @@ mod tests {
         assert_eq!(p.hedge.unwrap().margin, Factor(1.5));
         assert_eq!(p.describe(), "hedge_share=0.9");
         assert_eq!(Policy::default().describe(), "today's");
+    }
+
+    #[test]
+    fn every_setting_reads_back_as_the_same_policy() {
+        for p in [
+            Policy::default(),
+            Policy::with([
+                "hedge_share=off",
+                "head_order=rank",
+                "full_speed_per_core=1",
+            ])
+            .unwrap(),
+            Policy::with(["hedge_margin=2", "straggler_min_over=12.5"]).unwrap(),
+        ] {
+            let s = p.settings();
+            assert_eq!(
+                Policy::with(s.iter().map(String::as_str)).unwrap(),
+                p,
+                "{s:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_record_of_differences_ran_without_the_knobs_added_since() {
+        let p = Policy::of_difference_record("today's").unwrap();
+        assert_eq!(p.head_order, HeadOrder::Rank);
+        let p = Policy::of_difference_record("full_speed_per_core=1 hedge_share=off").unwrap();
+        assert_eq!((p.head_order, p.hedge), (HeadOrder::Rank, None));
     }
 }

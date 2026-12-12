@@ -25,7 +25,7 @@ use crate::executor::Profile;
 use crate::history::History;
 use crate::plan::{Class, NodeId, Plan};
 use crate::policy::Factor;
-use crate::sched::{ExecutorId, ExecutorView, Health, Placement};
+use crate::sched::{CRITICAL_SHARE, ExecutorId, ExecutorView, Health, Placement};
 use crate::stage::Holdings;
 use crate::store::path::StorePath;
 
@@ -149,6 +149,9 @@ impl Terms {
     }
 }
 
+/// An executor a job could go to, with what it would cost there.
+type Candidate = (ExecutorId, Terms);
+
 /// A job running on an executor, as the placer sees it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Running {
@@ -156,11 +159,6 @@ pub struct Running {
     pub charge: Resources,
     pub rank: Duration,
 }
-
-/// Jobs ranked within this share of the highest rank still ahead count as
-/// critical: estimates are not exact enough to protect only the one job at
-/// the top.
-const CRITICAL_SHARE: f64 = 0.9;
 
 /// What the placer needs to know about one ready node.
 pub struct NodeInputs {
@@ -373,6 +371,94 @@ impl Placer<'_> {
         }
     }
 
+    /// The executors that can build `node` and are up, with their terms,
+    /// and the one `choose` takes.
+    fn weigh(&self, node: NodeId, views: &[ExecutorView]) -> (Vec<Candidate>, Option<Candidate>) {
+        let n = self.plan.node(node);
+        let all: Vec<Candidate> = views
+            .iter()
+            .filter(|v| {
+                v.health == Health::Up
+                    && self.executors[v.id.ix()]
+                        .platform
+                        .can_build(&n.system, &n.features)
+            })
+            .map(|v| (v.id, self.terms(node, v)))
+            .collect();
+        let best = self.choose(&all, views);
+        (all, best)
+    }
+
+    /// Orders the head (`Scheduler::admit_ordering`) so that, each
+    /// placed greedily in turn, the last of them is expected to end
+    /// soonest. In rank order, the first long build takes its best machine
+    /// even when another needs that machine more: in mixed2 r1 and r3,
+    /// rhystic-tracker (about 850 s on either machine) took luna, and
+    /// cockatrice (781-870 s on luna, 1,060-1,079 s on Callisto) went to
+    /// Callisto and ended the run. Each order is tried through `weigh`
+    /// itself, so it is costed as the placer will place it. An end is
+    /// `wait + ship + run × risk + harm`, since what the run waits on is
+    /// what the job may take, and what it slows. Ties keep rank order.
+    pub fn order_head(&self, head: &mut [NodeId], views: &[ExecutorView]) {
+        // 4! orders, each a handful of `terms`: the head is the few jobs
+        // near the top rank, and beyond 4 they are many similar builds,
+        // where order matters little
+        const MOST: usize = 4;
+        let k = head.len().min(MOST);
+        if k < 2 || views.iter().filter(|v| v.health == Health::Up).count() < 2 {
+            return;
+        }
+        let saved = self.running.borrow().clone();
+        let mut best: Option<((Duration, Duration), Vec<NodeId>)> = None;
+        let mut order: Vec<NodeId> = head[..k].to_vec();
+        let mut try_one = |order: &[NodeId]| {
+            *self.running.borrow_mut() = saved.clone();
+            let mut v = views.to_vec();
+            let (mut last, mut sum) = (Duration::ZERO, Duration::ZERO);
+            for &node in order {
+                let Some((on, t)) = self.weigh(node, &v).1 else {
+                    continue;
+                };
+                let end = t.wait + t.ship + t.run.mul_f64(t.risk()) + t.harm;
+                last = last.max(end);
+                sum += end;
+                if t.fits {
+                    let e = &mut v[on.ix()];
+                    e.used = e.used + t.est.charge;
+                    e.running += 1;
+                    self.running.borrow_mut()[on.ix()].push(Running {
+                        end: self.now + t.run,
+                        charge: t.est.charge,
+                        rank: (self.rank)(node),
+                    });
+                }
+            }
+            if best.as_ref().is_none_or(|(b, _)| (last, sum) < *b) {
+                best = Some(((last, sum), order.to_vec()));
+            }
+        };
+        // Heap's algorithm; the identity, rank order, comes first, so a
+        // tie keeps it
+        let mut c = vec![0usize; k];
+        try_one(&order);
+        let mut i = 0;
+        while i < k {
+            if c[i] < i {
+                order.swap(if i % 2 == 0 { 0 } else { c[i] }, i);
+                try_one(&order);
+                c[i] += 1;
+                i = 0;
+            } else {
+                c[i] = 0;
+                i += 1;
+            }
+        }
+        *self.running.borrow_mut() = saved;
+        if let Some((_, o)) = best {
+            head[..k].copy_from_slice(&o);
+        }
+    }
+
     pub fn place(&self, node: NodeId, views: &[ExecutorView]) -> Placement {
         // network work has no inputs to ship and fills the home store, which
         // is where the next consumer most likely runs
@@ -389,18 +475,8 @@ impl Placer<'_> {
                 Placement::wait(&est, home)
             };
         }
-        let n = self.plan.node(node);
-        let all: Vec<(ExecutorId, Terms)> = views
-            .iter()
-            .filter(|v| {
-                v.health == Health::Up
-                    && self.executors[v.id.ix()]
-                        .platform
-                        .can_build(&n.system, &n.features)
-            })
-            .map(|v| (v.id, self.terms(node, v)))
-            .collect();
-        let Some((best, t)) = self.choose(&all, views) else {
+        let (all, chosen) = self.weigh(node, views);
+        let Some((best, t)) = chosen else {
             return Placement::Nowhere;
         };
         if self.log && all.len() > 1 && t.fits {
@@ -995,6 +1071,79 @@ mod tests {
         // nothing free: unchanged, and it does not fit
         let none = shrink_to_room(est, Resources::default());
         assert_eq!(none, est);
+    }
+
+    #[test]
+    fn the_long_build_that_needs_a_machine_more_gets_it_first() {
+        // mixed2 r3: rhystic-tracker ranks first and runs alike on both
+        // machines; cockatrice runs 1.4x as long on the far one. In rank
+        // order rhystic-tracker takes home, and cockatrice goes far
+        let mut plan = one_build();
+        plan.nodes.push(plan.nodes[0].clone());
+        let (execs, history) = (executors(), History::default());
+        let holdings = Mutex::new(Holdings::new(2));
+        let paths = Arc::new(BTreeSet::new());
+        let inputs = move |_| NodeInputs {
+            paths: paths.clone(),
+        };
+        let subs = BTreeMap::new();
+        let (alike, needs_home) = (NodeId(0), NodeId(1));
+        let secs = |n: NodeId, e: ExecutorId| match (n == alike, e.ix()) {
+            (true, 0) => 800,
+            (true, _) => 850,
+            (false, 0) => 780,
+            (false, _) => 1080,
+        };
+        let est_of = |n: NodeId, e: ExecutorId| Estimate {
+            charge: Resources {
+                cpu_milli: 6000,
+                ..est(n, e).charge
+            },
+            duration: Duration::from_secs(secs(n, e)),
+            ..est(n, e)
+        };
+        let rank = |n: NodeId| Duration::from_secs(if n == alike { 1000 } else { 950 });
+        let mut p = placer(
+            &plan,
+            &execs,
+            &history,
+            &holdings,
+            &subs,
+            &inputs,
+            vec![vec![], vec![]],
+        );
+        p.estimate = &est_of;
+        p.rank = &rank;
+        p.critical = Duration::from_secs(1000);
+        let v = views(0);
+        let mut head = vec![alike, needs_home];
+        p.order_head(&mut head, &v);
+        assert_eq!(head, vec![needs_home, alike]);
+        // trying orders leaves nothing placed
+        assert!(p.running.borrow().iter().all(Vec::is_empty));
+        assert!(matches!(
+            p.place(needs_home, &v),
+            Placement::Run { on, .. } if on == ExecutorId::from_ix(0)
+        ));
+        // where the first is also the one that needs home, rank order stands
+        let mut head = vec![needs_home, alike];
+        let p = placer(
+            &plan,
+            &execs,
+            &history,
+            &holdings,
+            &subs,
+            &inputs,
+            vec![vec![], vec![]],
+        );
+        let p = Placer {
+            estimate: &est_of,
+            rank: &rank,
+            critical: Duration::from_secs(1000),
+            ..p
+        };
+        p.order_head(&mut head, &v);
+        assert_eq!(head, vec![needs_home, alike]);
     }
 
     #[test]

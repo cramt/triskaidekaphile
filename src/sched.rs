@@ -69,6 +69,21 @@ pub enum Health {
     Away,
 }
 
+/// Jobs ranked within this share of the highest rank still ahead count as
+/// critical: estimates are not exact enough to protect only the one job at
+/// the top. The ready ones are the critical head, which goes first.
+pub const CRITICAL_SHARE: f64 = 0.9;
+
+/// Ready jobs ranked within this share of the top ready rank are the head
+/// whose order `admit_ordering` leaves to its caller. It is wider than the
+/// critical share, because a rank is one machine's estimate: in mixed2's
+/// last round cockatrice was ranked under 90% of rhystic-tracker on luna,
+/// where the two take about as long (781-870 s against 795-876), so it was
+/// placed after rhystic-tracker had taken luna. At 0.75 the replays of
+/// mixed2 take 3.2% less than at 0.9 and the wide bench's the same; 0.6 and
+/// 0.5 add nothing.
+pub const ORDERED_SHARE: f64 = 0.75;
+
 /// What an executor has and what is in use, as the placer sees it.
 #[derive(Debug, Clone, Copy)]
 pub struct ExecutorView {
@@ -252,11 +267,23 @@ impl Scheduler {
     /// the critical compile for cpu that sat idle earlier. So while less than
     /// half the cpu is in use, a job that is the last missing input of a
     /// build goes ahead of rank: it turns idle cpu into progress now. It
-    /// never goes ahead of the critical path itself (within 10% of the top
-    /// ready rank): the first version did, and the bench's critical
-    /// downloads started 30 s later for it (docs/explanation/history.md).
+    /// never goes ahead of the critical path itself (within
+    /// `CRITICAL_SHARE` of the top ready rank): the first version did, and
+    /// the bench's critical downloads started 30 s later for it
+    /// (docs/explanation/history.md).
     pub fn admit(
         &mut self,
+        place: impl FnMut(NodeId, &[ExecutorView]) -> Placement,
+    ) -> Vec<Admission> {
+        self.admit_ordering(|_, _| {}, place)
+    }
+
+    /// `admit`, with the order of the head (the ready jobs within
+    /// `ORDERED_SHARE` of the top ready rank, which go first) left to
+    /// `order`, which gets them in admission order to reorder in place.
+    pub fn admit_ordering(
+        &mut self,
+        order: impl FnOnce(&mut [NodeId], &[ExecutorView]),
         mut place: impl FnMut(NodeId, &[ExecutorView]) -> Placement,
     ) -> Vec<Admission> {
         let mut admitted = Vec::new();
@@ -265,12 +292,32 @@ impl Scheduler {
             (u + e.used.cpu_milli, c + e.cap.cpu_milli)
         });
         let mut candidates: Vec<(Reverse<Duration>, NodeId)> = self.ready.iter().copied().collect();
-        if used * 2 < cap
-            && let Some(&(Reverse(top), _)) = candidates.first()
-        {
-            let critical = top.mul_f64(0.9);
+        let Some(&(Reverse(top), _)) = candidates.first() else {
+            return admitted;
+        };
+        let critical = top.mul_f64(CRITICAL_SHARE);
+        if used * 2 < cap {
             // stable: critical, then unlockers, then the rest, each in rank order
             candidates.sort_by_key(|&(Reverse(r), n)| (r < critical, !self.unlocks_a_build(n)));
+        }
+        let ordered = top.mul_f64(ORDERED_SHARE);
+        let mut head: Vec<NodeId> = candidates
+            .iter()
+            .take_while(|&&(Reverse(r), _)| r >= ordered)
+            .map(|&(_, n)| n)
+            .collect();
+        let mut was = head.clone();
+        order(&mut head, &self.executors);
+        let mut now = head.clone();
+        was.sort();
+        now.sort();
+        // only a reordering: anything else would admit a job that is not
+        // ready, or none twice
+        debug_assert_eq!(was, now, "the head was not only reordered");
+        if was == now {
+            for (slot, n) in candidates.iter_mut().zip(head) {
+                *slot = (Reverse(self.rank[n.ix()]), n);
+            }
         }
         for key @ (_, node) in candidates {
             match place(node, &self.executors) {
