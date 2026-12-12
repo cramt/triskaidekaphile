@@ -939,6 +939,57 @@ own.
   gate 2 fails on mixed-1 by the same 16%. The first prediction below is
   that today's code, unchanged, runs a fresh mixed set in that range.
 
+#### Question 2: race and hedge thresholds
+
+Each variant replays the same seeds as today's policy, and the noise is
+drawn per (seed, job, machine, copy), so a seed under two policies differs
+only where their decisions do. "Paired" is the geometric mean of
+variant/today over the 250 (wide-today1: 5 rounds) or 150 (mixed-1)
+replays, with a bootstrap 95% interval. Its median spread is about 1%,
+where the unpaired medians' p5-p95 is 30%. `sim SET --json PATH` writes
+the per-seed makespans this is computed from.
+
+| variant | wide-today1, credit 1 | credit 1.25 | mixed-1, credit 1 | credit 1.25 |
+|---|---|---|---|---|
+| today's (median s) | 223.3 | 212.0 | 1,727.5 | 1,837.6 |
+| no second runs at all | +3.2% [1.3, 5.2] | -1.2% [-2.6, 0.2] | +11.9% [9.1, 15.0] | +9.8% [6.9, 13.1] |
+| no races (hedge kept) | -0.4% [-1.5, 0.7] | -1.4% [-2.4, -0.6] | -0.6% [-2.5, 1.4] | +0.4% [-1.1, 2.0] |
+| no hedge (races kept) | +0.8% [-0.7, 2.3] | +0.2% [-1.0, 1.5] | +0.1% [-2.2, 2.5] | +3.2% [1.2, 5.6] |
+| `race_margin=1` | +6.9% [5.6, 8.3] | +9.1% [7.8, 10.5] | +0.9% [-1.0, 2.8] | -0.1% [-1.6, 1.4] |
+| `hedge_share=0.8` | +6.8% [5.6, 8.1] | +5.2% [4.2, 6.2] | -0.3% [-1.9, 1.3] | -0.3% [-1.8, 1.3] |
+| `hedge_margin=2` | +1.4% [0.4, 2.4] | | -0.2% [-2.0, 1.7] | |
+| `straggler_factor=1.5`, `=3`; `straggler_min_over=10`, `=60` | -0.3 to +1.0% | | -1.0 to +0.4% | |
+| knee 1 | -2.1% [-3.2, -0.9] | -0.9% [-1.9, 0.1] | -3.2% [-5.5, -0.8] | -0.8% [-3.2, 1.7] |
+| **knee 1, no hedge** | **-3.4% [-4.6, -2.2]** | **-2.9% [-4.0, -1.7]** | **-4.7% [-7.0, -2.2]** | **+0.2% [-2.2, 2.9]** |
+| knee 1, no second runs | -4.5% [-5.7, -3.1] | -1.9% [-3.1, -0.7] | -11.0% [-13.4, -8.2] | +3.4% [0.8, 6.2] |
+
+`idle_race_margin=off` changes nothing on either set (0.0%): no machine was
+ever idle with nothing ready while a build ran long enough to race. With
+today's policy, wide-today1's replays start a median 2 second runs and
+their losing copies hold 280 cpu-seconds (198 at 1.25). mixed-1's start 3
+and hold 4,383.
+
+- **More duplicates cost.** Loosening either threshold (`race_margin=1`,
+  `hedge_share=0.8`) starts 5 second runs a round on wide-today1 instead
+  of 2 and costs 5-9% at both credits. On mixed-1 it is neutral. Today's
+  thresholds are not too tight.
+- **Straggler races pay nothing.** Turning them off moves both sets by
+  -1.4% to +0.4%, and wide-today1 saves 244 of its 280 wasted
+  cpu-seconds. The straggler constants (factor, minimum) move nothing
+  beyond 1%.
+- **Taken together, the duplicates pay on mixed-1** (10-12% at either
+  credit) because they undo the placer packing both long builds on one
+  machine (question 1). The hedge is the part that does it at credit 1.25
+  (3.2%). On wide-today1 they are worth -1% to +3%.
+- **With a knee of 1, the placement does the duplicates' work.** Knee 1
+  with no hedge is the one variant better on both sets at credit 1 and no
+  worse at 1.25, and it is 3% better on wide-today1 at both. Knee 1 with
+  no second runs at all is better still at credit 1 (-4.5%, -11.0%), but
+  worse on mixed-1 at 1.25 (+3.4%).
+
+A 3% difference is below what one bench set can resolve: wide-today1's
+rounds spread 189-229 s. What one set can check is the range, below.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -1033,6 +1084,9 @@ always runs `Policy::default()`.
 |---|---|---|---|---|---|
 | P1 | `mixed`, luna + Callisto, 3 rounds | today's | 1,727.5 s | 1,426.7-2,219.3 | the long builds win on different machines in about 60% of rounds |
 | P2 | `mixed`, luna + Callisto, 3 rounds | one each, no second runs (`full_speed_per_core=1 race_margin=off idle_race_margin=off hedge_share=off`) | 1,520.5 s | 1,321.1-2,084.7 | different machines in nearly every round; 12% under P1 at credit 1, 2.5% over at 1.25 |
+| P3 | `wide`, luna + Callisto, 5 rounds | today's | 223.3 s | 192.8-259.0 | 2 second runs a round, 280 cpu-seconds in losing copies; the sim errs slow (+5.9% on wide-today1's median round), so the lower half of the range |
+| P4 | `wide`, luna + Callisto, 5 rounds | knee 1, no hedge (`full_speed_per_core=1 hedge_share=off`) | 215.7 s | 184.8-251.8 | 3.4% under P3 seed for seed; one set cannot resolve that, only the range |
+| P5 | `mixed`, luna + Callisto, 3 rounds | knee 1, no hedge | 1,655.6 s | 1,313.7-2,182.6 | 4.7% under P1 seed for seed at credit 1, +0.2% at 1.25: the variant no worse anywhere |
 
 ## Risks
 

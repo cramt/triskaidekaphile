@@ -15,6 +15,7 @@ gates: the simulator's checks against the recorded bench sets
 (docs/research/simulator.md, Validation). SET: a bench/results directory
 or its name; each round is replayed --seeds times (default 50) with the
 real decisions, from the history the rounds before it would have left.
+--json PATH writes each round's replays seed by seed.
 --core-credit X gives the model X cores of processor sharing per physical
 core (1, as fitted, by default), to see whether a policy's gain rests on
 the model's own assumption.
@@ -85,6 +86,38 @@ fn print_rounds(judged: &[closed::Judged]) {
                 .collect::<Vec<_>>(),
         );
     }
+}
+
+/// Each round's replays, seed by seed, for comparing variants paired: the
+/// noise is drawn per (seed, job, machine, copy), so the same seed under
+/// two policies differs only where the decisions do.
+fn write_json(
+    path: &str,
+    set: &str,
+    policy: &Policy,
+    world: &super::world::Scenario,
+    judged: &[closed::Judged],
+) -> Result<(), String> {
+    let rounds: Vec<serde_json::Value> = judged
+        .iter()
+        .map(|j| {
+            serde_json::json!({
+                "round": j.round.tag(),
+                "real": j.real,
+                "makespans": j.sims,
+                "second_runs": j.races,
+                "wasted_cpu_s": j.wasted,
+            })
+        })
+        .collect();
+    let v = serde_json::json!({
+        "set": set,
+        "policy": policy.describe(),
+        "core_credit": world.core_credit.get(),
+        "rounds": rounds,
+    });
+    std::fs::write(path, serde_json::to_vec_pretty(&v).expect("json"))
+        .map_err(|e| format!("{path}: {e}"))
 }
 
 /// Every round's seeds together: what a bench set of the same rounds
@@ -269,6 +302,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
     let mut sets = Vec::new();
     let mut policy = Policy::default();
     let mut world = super::world::Scenario::default();
+    let mut json: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -279,6 +313,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                     .ok_or("--seeds takes a number")?
             }
             "-v" => verbose = true,
+            "--json" => json = Some(it.next().ok_or("--json takes a path")?.clone()),
             "--set" => policy.set(it.next().ok_or("--set takes KNOB=VALUE")?)?,
             "--core-credit" => {
                 world.core_credit = crate::policy::Factor::new(
@@ -316,6 +351,9 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                 );
                 print_rounds(&judged);
                 print_pooled(&judged);
+                if let Some(path) = &json {
+                    write_json(path, &set.name, &policy, &world, &judged)?;
+                }
                 for j in &judged {
                     let n = j.fitted.len().max(1) as f64;
                     let mut placements: std::collections::BTreeMap<String, usize> =
