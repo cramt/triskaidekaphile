@@ -1,0 +1,63 @@
+executor daemon: 8 threads on 4 cores at speed 0.59, 25426 MiB, 24 net slots, 100000 disk ops/s, aarch64-linux i686-linux x86_64-linux, 2.35.6, trusted
+executor ssh-ng://callisto.tailaf2719.ts.net: 8 threads on 4 cores at speed 0.91, 12697 MiB, 24 net slots, 100000 disk ops/s, i686-linux x86_64-linux x86_64-v1-linux x86_64-v2-linux x86_64-v3-linux, as last described: it takes work once it answers
+narinfo: 298 rounds, 0 paths remembered, 13 asked in 221 requests (1.15s), 0 left to the daemon
+planned 4829 derivations against daemon in 1.57s (0.17s reading them, 1.40s asking the store)
+prefetching 0 of 0 substitutes (0 worth it, 0 with a signed narinfo; 25.0 MB/s down, 150.0 MB/s unpack; 0.00s)
+executor ssh-ng://callisto.tailaf2719.ts.net answers, 2.35.6, trusted
+place cockatrice-2026-10-25-Release-3.1.2: *local=wait 0.0+ship 0.0+run 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 54.5
+place rhystic-tracker-1.9.3: *local=wait 0.0+ship 0.0+run 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 54.5
+place posthog-cli-0.20.2: *local=wait 0.0+ship 0.0+run 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 54.5
+place t3code-declare-0.1.0: *local=wait 0.0+ship 0.0+run 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 54.5
+place agentsview-0.46.1: *local=wait 0.0+ship 0.0+run 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 54.5
+place terraform-provider-better-uptime-0.22.5: local=wait 0.0+ship 0.0+run 76.4+harm 205.8 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 72.6
+place agent-browser-0.42.0: *local=wait 0.0+ship 0.0+run 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 81.7+harm 9.1
+place pi-coding-agent-1.8.0: *local=wait 0.0+ship 0.0+run 41.2+harm 35.3 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 81.7+harm 9.1
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.7+harm 0.2 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+[    0.1s] start build      cockatrice-2026-10-25-Release-3.1.2 (1.0 cores) on daemon
+[    0.1s] start build      rhystic-tracker-1.9.3 (1.0 cores) on daemon
+[    0.1s] start build      posthog-cli-0.20.2 (1.0 cores) on daemon
+[    0.1s] start build      t3code-declare-0.1.0 (1.0 cores) on daemon
+[    0.1s] start build      agentsview-0.46.1 (1.0 cores) on daemon
+[    0.1s] start build      terraform-provider-better-uptime-0.22.5 (8.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    0.1s] start build      agent-browser-0.42.0 (1.0 cores) on daemon
+[    0.1s] start build      pi-coding-agent-1.8.0 (1.0 cores) on daemon
+[    2.5s] done  build      posthog-cli-0.20.2 in 2.4s (expected 60.0s) [1/13]
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.6+harm 0.2 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+[    2.5s] hedge terraform-provider-better-uptime-0.22.5 on daemon: its best run needs ~70s more, here ~82s
+[    2.5s] start race       terraform-provider-better-uptime-0.22.5 (3.0 cores) on daemon
+[    3.7s] done  build      agent-browser-0.42.0 in 3.6s (expected 60.0s) [2/13]
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.8+harm 0.2 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+[    6.5s] done  build      agentsview-0.46.1 in 6.4s (expected 60.0s) [3/13]
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.7+harm 0.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.7+harm 0.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 0.7+harm 0.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+place caddy-cloudflare-2.11.7: *local=wait 0.0+ship 0.0+run 88.2+harm 61.6 ssh:callisto.tailaf2719.ts.net=wait 29.5+ship 0.0+run 145.3
+[   26.1s] start build      caddy-cloudflare-2.11.7 (4.0 cores) on daemon
+[   27.6s] stop  terraform-provider-better-uptime-0.22.5 on daemon: it finished first on ssh-ng://callisto.tailaf2719.ts.net
+[   27.6s] done  build      terraform-provider-better-uptime-0.22.5 in 27.5s (expected 60.0s, staged in 0.1s: 1 copied in 0.1s, 0 substituted in 0.0s) [4/13]
+place cpa-prometheus-0.2.4: local=wait 0.0+ship 0.0+run 94.1+harm 62.9 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 72.6
+place terraform-provider-mimir-1.2.0: *local=wait 0.0+ship 0.0+run 94.1+harm 62.9 ssh:callisto.tailaf2719.ts.net=wait 72.6+ship 0.0+run 145.3
+[   28.4s] start build      cpa-prometheus-0.2.4 (8.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[   28.4s] start build      terraform-provider-mimir-1.2.0 (3.0 cores) on daemon
+place fluxer-2026.1129.234430: local=wait 0.0+ship 0.0+run 1.1+harm 0.2 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.2+harm 0.0 (slack 35)
+[   33.5s] start build      fluxer-2026.1129.234430 (0.2 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[   34.4s] done  build      fluxer-2026.1129.234430 in 0.9s (expected 1.0s, staged in 0.4s: 1 copied in 0.4s, 0 substituted in 0.0s) [5/13]
+[   64.2s] done  build      t3code-declare-0.1.0 in 64.1s (expected 60.0s) [6/13]
+[   73.1s] done  build      cpa-prometheus-0.2.4 in 44.7s (expected 60.0s, staged in 0.6s: 1 copied in 0.1s, 0 substituted in 0.0s) [7/13]
+[   83.1s] hedge cockatrice-2026-10-25-Release-3.1.2 on ssh-ng://callisto.tailaf2719.ts.net: its best run needs ~83s more, here ~39s
+[   83.1s] start race       cockatrice-2026-10-25-Release-3.1.2 (7.1 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[  203.7s] done  build      terraform-provider-mimir-1.2.0 in 175.3s (expected 60.0s) [8/13]
+[  222.0s] done  build      pi-coding-agent-1.8.0 in 221.8s (expected 60.0s) [9/13]
+[  222.0s] hedge rhystic-tracker-1.9.3 on ssh-ng://callisto.tailaf2719.ts.net: its best run needs ~222s more, here ~108s
+[  222.0s] start race       rhystic-tracker-1.9.3 (2.8 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[  428.3s] done  build      caddy-cloudflare-2.11.7 in 402.3s (expected 60.0s) [10/13]
+[ 1371.9s] stop  cockatrice-2026-10-25-Release-3.1.2 on ssh-ng://callisto.tailaf2719.ts.net: it finished first on daemon
+[ 1371.9s] done  build      cockatrice-2026-10-25-Release-3.1.2 in 1371.8s (expected 60.0s) [11/13]
+[ 1533.5s] stop  rhystic-tracker-1.9.3 on ssh-ng://callisto.tailaf2719.ts.net: it finished first on daemon
+[ 1533.5s] done  build      rhystic-tracker-1.9.3 in 1533.4s (expected 60.0s) [12/13]
+place triskaidekaphile-mixed: *local=wait 0.0+ship 0.0+run 0.6 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 9.5+run 0.9
+[ 1533.5s] start build      triskaidekaphile-mixed (0.2 cores) on daemon
+[ 1533.7s] done  build      triskaidekaphile-mixed in 0.2s (expected 1.0s) [13/13]
+16 jobs in 1533.7s, 0 failed, 0 skipped
+3 extra run(s) raced on other machines; 0 finished first
+/nix/store/kjhg0n9lgdnpbr61kc4di9qmv58w0kdc-triskaidekaphile-mixed

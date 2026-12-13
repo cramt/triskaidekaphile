@@ -1,0 +1,54 @@
+executor daemon: 8 threads on 4 cores at speed 0.59, 25426 MiB, 24 net slots, 100000 disk ops/s, aarch64-linux i686-linux x86_64-linux, 2.35.6, trusted
+executor ssh-ng://callisto.tailaf2719.ts.net: 8 threads on 4 cores at speed 0.93, 12697 MiB, 24 net slots, 100000 disk ops/s, i686-linux x86_64-linux x86_64-v1-linux x86_64-v2-linux x86_64-v3-linux, as last described: it takes work once it answers
+narinfo: 298 rounds, 0 paths remembered, 13 asked in 221 requests (1.18s), 0 left to the daemon
+planned 4829 derivations against daemon in 1.59s (0.17s reading them, 1.42s asking the store)
+prefetching 0 of 0 substitutes (0 worth it, 0 with a signed narinfo; 25.0 MB/s down, 150.0 MB/s unpack; 0.00s)
+executor ssh-ng://callisto.tailaf2719.ts.net answers, 2.35.6, trusted
+place cpa-prometheus-0.2.4: *local=wait 0.0+ship 0.0+run 47.0 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 74.2
+place pi-coding-agent-1.8.0: local=wait 0.0+ship 0.0+run 70.6+harm 23.5 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 55.7
+place agent-browser-0.42.0: local=wait 0.0+ship 0.0+run 70.6+harm 23.5 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 74.2+harm 18.6
+place t3code-declare-0.1.0: *local=wait 0.0+ship 0.0+run 70.6+harm 23.5 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 111.4+harm 65.0
+place fluxer-2026.1129.234430: local=wait 47.0+ship 0.0+run 1.2 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 1.3+harm 0.1 (slack 35)
+[    0.1s] start build      cpa-prometheus-0.2.4 (8.0 cores) on daemon
+[    0.1s] start build      pi-coding-agent-1.8.0 (1.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    0.1s] start build      agent-browser-0.42.0 (1.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    0.1s] start build      t3code-declare-0.1.0 (1.0 cores) on daemon
+[    0.1s] start build      fluxer-2026.1129.234430 (0.2 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    1.7s] done  build      fluxer-2026.1129.234430 in 1.6s (expected 1.0s, staged in 1.2s: 1 copied in 0.8s, 0 substituted in 0.0s) [1/13]
+[    3.9s] done  build      agent-browser-0.42.0 in 3.8s (expected 60.0s, staged in 0.8s: 1 copied in 0.5s, 0 substituted in 0.0s) [2/13]
+place agentsview-0.46.1: local=wait 0.0+ship 0.0+run 94.1+harm 21.0 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 74.2+harm 17.3
+place caddy-cloudflare-2.11.7: *local=wait 0.0+ship 0.0+run 117.6+harm 42.0 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 148.5+harm 126.1
+[    4.1s] start build      agentsview-0.46.1 (1.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[    4.1s] start build      caddy-cloudflare-2.11.7 (1.0 cores) on daemon
+[    6.3s] done  build      t3code-declare-0.1.0 in 6.2s (expected 60.0s) [3/13]
+place terraform-provider-better-uptime-0.22.5: *local=wait 0.0+ship 0.0+run 117.6+harm 41.5 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 148.5+harm 103.0
+[    6.4s] start build      terraform-provider-better-uptime-0.22.5 (1.0 cores) on daemon
+[   10.1s] done  build      agentsview-0.46.1 in 6.0s (expected 60.0s, staged in 0.1s: 1 copied in 0.0s, 0 substituted in 0.0s) [4/13]
+place terraform-provider-mimir-1.2.0: local=wait 25.3+ship 0.0+run 141.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 111.4+harm 45.7
+[   10.2s] start build      terraform-provider-mimir-1.2.0 (8.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[   62.4s] done  build      terraform-provider-better-uptime-0.22.5 in 56.0s (expected 60.0s) [5/13]
+place cockatrice-2026-10-25-Release-3.1.2: *local=wait 0.0+ship 0.0+run 94.1 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 148.5+harm 1.2
+place rhystic-tracker-1.9.3: *local=wait 0.0+ship 0.0+run 117.6+harm 23.5 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 148.5+harm 1.2
+[   62.5s] start build      cockatrice-2026-10-25-Release-3.1.2 (1.0 cores) on daemon
+[   62.5s] start build      rhystic-tracker-1.9.3 (1.0 cores) on daemon
+[   66.8s] done  build      pi-coding-agent-1.8.0 in 66.7s (expected 60.0s, staged in 0.4s: 1 copied in 0.3s, 0 substituted in 0.0s) [6/13]
+place posthog-cli-0.20.2: local=wait 0.0+ship 0.0+run 141.1 *ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 0.0+run 111.4
+[   66.8s] start build      posthog-cli-0.20.2 (1.0 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[   68.4s] done  build      terraform-provider-mimir-1.2.0 in 58.1s (expected 60.0s, staged in 0.1s: 1 copied in 0.0s, 0 substituted in 0.0s) [7/13]
+[   70.7s] done  build      posthog-cli-0.20.2 in 3.9s (expected 60.0s, staged in 0.0s: 1 copied in 0.0s, 0 substituted in 0.0s) [8/13]
+[   70.7s] hedge cockatrice-2026-10-25-Release-3.1.2 on ssh-ng://callisto.tailaf2719.ts.net: its best run needs ~56s more, here ~53s
+[   70.7s] start race       cockatrice-2026-10-25-Release-3.1.2 (3.4 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[  108.1s] done  build      cpa-prometheus-0.2.4 in 108.0s (expected 60.0s) [9/13]
+[  288.7s] done  build      caddy-cloudflare-2.11.7 in 284.6s (expected 60.0s) [10/13]
+[ 1135.4s] stop  cockatrice-2026-10-25-Release-3.1.2 on daemon: it finished first on ssh-ng://callisto.tailaf2719.ts.net
+[ 1135.4s] done  build      cockatrice-2026-10-25-Release-3.1.2 in 1064.6s (expected 57.1s, staged in 0.2s: 1 copied in 0.1s, 0 substituted in 0.0s) [11/13]
+[ 1135.4s] hedge rhystic-tracker-1.9.3 on ssh-ng://callisto.tailaf2719.ts.net: its best run needs ~1073s more, here ~102s
+[ 1135.4s] start race       rhystic-tracker-1.9.3 (3.4 cores) on ssh-ng://callisto.tailaf2719.ts.net
+[ 1404.5s] stop  rhystic-tracker-1.9.3 on ssh-ng://callisto.tailaf2719.ts.net: it finished first on daemon
+[ 1404.5s] done  build      rhystic-tracker-1.9.3 in 1342.0s (expected 60.0s) [12/13]
+place triskaidekaphile-mixed: *local=wait 0.0+ship 0.0+run 0.6 ssh:callisto.tailaf2719.ts.net=wait 0.0+ship 5.3+run 0.9
+[ 1404.5s] start build      triskaidekaphile-mixed (0.2 cores) on daemon
+[ 1404.7s] done  build      triskaidekaphile-mixed in 0.2s (expected 1.0s) [13/13]
+15 jobs in 1404.7s, 0 failed, 0 skipped
+2 extra run(s) raced on other machines; 1 finished first
+/nix/store/mxi79a2zbswkfk2prpkikx6i56cxsp22-triskaidekaphile-mixed

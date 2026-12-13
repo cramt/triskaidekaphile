@@ -1,0 +1,7 @@
+warmup	nix-pool-full	2036.0	ok	callisto.tailaf2719.ts.net
+r1	triskaidekaphile-pool	883.8	ok	callisto.tailaf2719.ts.net
+r1	triskaidekaphile-pool+unknown_builds=charge	1536.6	ok	callisto.tailaf2719.ts.net
+r2	triskaidekaphile-pool+unknown_builds=charge	1587.2	ok	callisto.tailaf2719.ts.net
+r2	triskaidekaphile-pool	1407.6	ok	callisto.tailaf2719.ts.net
+r3	triskaidekaphile-pool	1527.9	ok	callisto.tailaf2719.ts.net
+r3	triskaidekaphile-pool+unknown_builds=charge	1556.5	ok	callisto.tailaf2719.ts.net
