@@ -1604,6 +1604,36 @@ always runs `Policy::default()`.
 | P10 | the warm-up of P3's set (empty history) | today's | 227.3 s | 208.6-256.2 | a perfect cold prior would take 212.8 |
 | P11 | `mixed`, luna + Callisto, 3 rounds, `TRISKAIDEKAPHILE_BENCH_VARIANTS="nix-pool-full triskaidekaphile-pool triskaidekaphile-pool+head_order=rank"` | today's (the head ordered) | 931.4 s | 851.8-1,135.5 | cockatrice wins on luna in every replay (300 of 300). Replayed from `mixed2`'s six saved starts, since a set's rounds start from what earlier rounds learned |
 | P12 | P11's set | `head_order=rank` (before this change) | 1,049.6 s | 865.1-1,150.0 | cockatrice on luna in 67% of replays (200 of 300). P11 is 6.1% [5.1, 7.1] under it seed for seed, which one set cannot resolve: the check is each range, and where cockatrice goes |
+| P13 | `mixed`, luna + Callisto, 3 rounds, every triskaidekaphile run from an empty history (`TRISKAIDEKAPHILE_BENCH_COLD=1`, below) | today's (`unknown_builds=4`) | 1,147.3 s | 861.7-1,514.1 | a median 1 second run a round; the two long builds win on machines of their own in most rounds (69 of the 80 replays that had two). Pooled over `sim 2026-12-12-mixed-mixed2 --cold` and `mixed3 --cold`, 100 replays |
+| P14 | P13's set | `unknown_builds=charge` (before this change) | 1,446.8 s | 1,114.0-1,596.9 | a median 6 second runs a round; the long builds on one machine, each built on both (1 of 100 replays split). P13 is 19.0% [16.2, 21.6] under it seed for seed, and P13's median of 3 rounds is under P14's in 95% of draws of 3 from each, so unlike P11-P12 this set can resolve the order too |
+
+### Benching P13 and P14
+
+A set has one warm-up, so a cold run happens once a set. `bench/pool.sh`
+with `TRISKAIDEKAPHILE_BENCH_COLD=1` starts every triskaidekaphile run,
+warm-up or round, from an empty history. It writes the empty history to
+the run's `rN-*.history.json`, so a replay knows the round started cold.
+The salt still makes every build new to every store, and the warm-up
+still warms the stores' inputs. Nix's warm-up is Nix from nothing, the
+baseline mixed2's warm-up had (1,248.6 s):
+
+```
+TRISKAIDEKAPHILE_BENCH_COLD=1 \
+TRISKAIDEKAPHILE_BENCH_RUN_TIMEOUT=3000 \
+TRISKAIDEKAPHILE_BENCH_WARMUP="nix-pool-full" \
+TRISKAIDEKAPHILE_BENCH_VARIANTS="triskaidekaphile-pool triskaidekaphile-pool+unknown_builds=charge" \
+nix develop --command bench/pool.sh 3 bench/mixed.nix
+```
+
+That is 6 counted runs of 1,100-1,600 s each, and Nix's warm-up: about
+2.5-3 hours. Each prediction holds if its variant's median round falls in
+its p5-p95. Also check, from each round's log, where the two long builds
+won, and the second runs it started (`raced`).
+
+The sim judges a round from its saved history with the plan in name
+order. A cold round's ties go in its salt's order, which a replay of it
+does not know, so the check is against `--cold`'s pooled range above, not
+gate 2.
 
 ## Risks
 

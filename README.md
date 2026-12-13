@@ -107,7 +107,9 @@ stacked all three long builds on luna and hedged copies onto Callisto
 it is placed, and is not hedged onto a machine running another. Replayed
 from an empty history, that takes mixed2's warm-up 23.4% less and mixed3's
 14.3% less, and 19 of 22 cold wide and mixed sets end sooner. Two sets
-where luna was slower than its probe end 11-18% later. Not benched yet.
+where luna was slower than its probe end 11-18% later. Not benched yet:
+the prediction is P13 in docs/research/simulator.md, for a set of cold
+runs (`TRISKAIDEKAPHILE_BENCH_COLD=1`).
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):
