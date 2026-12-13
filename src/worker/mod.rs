@@ -52,10 +52,16 @@ const LATEST_MINOR: u64 = 38;
 /// and later speak 1.35; nothing older is worth the branches.
 const MIN_MINOR: u64 = 35;
 /// Protocol features this client can use.
-const FEATURES: &[&str] = &[active::FEATURE, STRINGLY_RESULTS];
+const FEATURES: &[&str] = &[active::FEATURE, STRINGLY_RESULTS, PIPELINED_OUTPUTS];
 /// The daemon forwards results that are only named fields, among them the
 /// `nix.build.result` each building goal logs (`Built`).
 const STRINGLY_RESULTS: &str = "stringly-results";
+/// A daemon patched to the pipelining contract
+/// (docs/research/pipelined-derivations.md) logs each output a pipelined
+/// build publishes as a `nix.build.output-published` stringly result while
+/// the build still runs. It rides on `stringly-results`, so a daemon that
+/// speaks only one of the two sends none.
+const PIPELINED_OUTPUTS: &str = "pipelined-outputs";
 
 #[derive(Clone, Copy)]
 #[repr(u64)]
@@ -712,6 +718,15 @@ impl Connection {
         Ok(c)
     }
 
+    /// Whether the daemon tells this client of outputs published mid-build.
+    /// Over ssh-ng and a chroot store's `nix-daemon --stdio` that is the
+    /// patched proxy's word, which it gives only if the daemon behind it
+    /// gave it too; over grpc the tunnel carries the bytes, so it is the
+    /// daemon's own.
+    pub fn pipelined(&self) -> bool {
+        self.features.contains(STRINGLY_RESULTS) && self.features.contains(PIPELINED_OUTPUTS)
+    }
+
     /// A handle that cuts this connection from another thread.
     pub fn canceller(&self) -> Canceller {
         Canceller(self.cut.clone())
@@ -787,6 +802,13 @@ impl Connection {
     /// Drains the daemon's log stream up to `STDERR_LAST`, after which the
     /// op's reply follows.
     fn stderr_loop(&mut self) -> Result<()> {
+        self.stderr_loop_with(&mut |_| {})
+    }
+
+    /// `stderr_loop`, handing each output a pipelined build publishes to
+    /// `published` as it comes, before the op's reply: that is the point of
+    /// publishing, as the build may run for minutes after.
+    fn stderr_loop_with(&mut self, published: &mut dyn FnMut(Published)) -> Result<()> {
         self.to.flush()?;
         self.log_tail.clear();
         loop {
@@ -858,6 +880,18 @@ impl Connection {
                                 .entry(b.drv)
                                 .and_modify(|r| *r = r.and(b.used))
                                 .or_insert(b.used);
+                        }
+                        if key == Published::KEY {
+                            match Published::parse(&value) {
+                                Some(p) => published(p),
+                                // a daemon ahead of this reader: the output
+                                // still arrives with the build's end
+                                None => eprintln!(
+                                    "triskaidekaphile: unreadable {}: {}",
+                                    Published::KEY,
+                                    String::from_utf8_lossy(&value)
+                                ),
+                            }
                         }
                     }
                 }
@@ -1146,12 +1180,23 @@ impl Connection {
 
     /// `BuildPathsWithResults` in normal mode.
     pub fn build_paths(&mut self, paths: &[DerivedPath]) -> Result<Vec<BuildResult>> {
+        self.build_paths_with(paths, &mut |_| {})
+    }
+
+    /// `build_paths`, with each output a pipelined build publishes handed
+    /// to `published` while the op is still in flight. Only a daemon that
+    /// negotiated `pipelined-outputs` sends any (`Connection::pipelined`).
+    pub fn build_paths_with(
+        &mut self,
+        paths: &[DerivedPath],
+        published: &mut dyn FnMut(Published),
+    ) -> Result<Vec<BuildResult>> {
         self.built.clear();
         self.op(Op::BuildPathsWithResults)?;
         let wire: Vec<String> = paths.iter().map(DerivedPath::wire).collect();
         write_strs(&mut self.to, &wire)?;
         write_u64(&mut self.to, 0)?;
-        self.stderr_loop()?;
+        self.stderr_loop_with(published)?;
         let n = read_u64(&mut self.from)?;
         (0..n).map(|_| self.read_build_result()).collect()
     }
@@ -1255,6 +1300,42 @@ impl Built {
                     ops: io.read_ops + io.write_ops,
                 }),
             },
+        })
+    }
+}
+
+/// An output a pipelined build registered while it still runs: valid in
+/// the daemon's store from now on, whatever the build does after.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Published {
+    pub drv: DrvPath,
+    pub output: OutputName,
+    pub path: StorePath,
+}
+
+impl Published {
+    const KEY: &str = "nix.build.output-published";
+
+    /// `{"drvPath": "/nix/store/…-foo.drv", "output": "meta", "outPath":
+    /// "/nix/store/…-foo-meta"}`, as the contract has it. A path may come
+    /// as a base name, as `nix.build.result`'s do.
+    fn parse(json: &[u8]) -> Option<Published> {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Logged {
+            drv_path: String,
+            output: String,
+            out_path: String,
+        }
+        let l: Logged = serde_json::from_slice(json).ok()?;
+        let path = |p: &str| match p.strip_prefix('/') {
+            Some(_) => StorePath::parse(p),
+            None => StorePath::from_base_name(p),
+        };
+        Some(Published {
+            drv: DrvPath::new(path(&l.drv_path).ok()?).ok()?,
+            output: OutputName::new(&l.output).ok()?,
+            path: path(&l.out_path).ok()?,
         })
     }
 }
@@ -1659,6 +1740,127 @@ mod tests {
         assert_eq!(u.source(), "daemon");
         assert_eq!(u.peak_mem(), Some(202_735_616));
         assert_eq!((u.io_bytes(), u.io_ops()), (Some(52_428_800), Some(13)));
+    }
+
+    // The contract's example (docs/research/pipelined-derivations.md), with
+    // store paths that parse.
+    const PUBLISHED: &str = r#"{"drvPath":"/nix/store/r90qgy6ly0r39b97gnfxnqfi7gycg5w9-foo.drv","output":"meta","outPath":"/nix/store/94h4akjlqk7696ibzv3q3w3bg9ipgn4b-foo-meta"}"#;
+
+    #[test]
+    fn a_published_output_names_its_drv_output_and_path() {
+        let p = Published::parse(PUBLISHED.as_bytes()).unwrap();
+        assert_eq!(p.drv.path().name(), "foo.drv");
+        assert_eq!(p.output.as_str(), "meta");
+        assert_eq!(p.path.name(), "foo-meta");
+        // base names, as `nix.build.result` gives its paths
+        let base = r#"{"drvPath":"r90qgy6ly0r39b97gnfxnqfi7gycg5w9-foo.drv","output":"meta","outPath":"94h4akjlqk7696ibzv3q3w3bg9ipgn4b-foo-meta"}"#;
+        assert_eq!(Published::parse(base.as_bytes()), Some(p));
+        // not a drv, not an output name, not JSON
+        let not_drv = PUBLISHED.replace("foo.drv", "foo");
+        assert_eq!(Published::parse(not_drv.as_bytes()), None);
+        let bad_output = PUBLISHED.replace(r#""meta""#, r#""m e""#);
+        assert_eq!(Published::parse(bad_output.as_bytes()), None);
+        assert_eq!(Published::parse(b"meta"), None);
+    }
+
+    /// The daemon's half of the handshake at 1.38, offering `features`;
+    /// returns what the client offered.
+    fn daemon_handshake(s: &mut UnixStream, features: &[&str]) -> Vec<String> {
+        assert_eq!(read_u64(s).unwrap(), WORKER_MAGIC_1);
+        read_u64(s).unwrap();
+        write_u64(s, WORKER_MAGIC_2).unwrap();
+        write_u64(s, (1 << 8) | 38).unwrap();
+        let offered = read_strings(s).unwrap();
+        write_strs(s, features).unwrap();
+        read_u64(s).unwrap();
+        read_u64(s).unwrap();
+        write_bytes(s, b"2.35.6-pipelined").unwrap();
+        write_u64(s, 1).unwrap();
+        offered
+    }
+
+    /// A connection over one end of a socket pair, past its handshake with
+    /// a fake daemon on the other end, which offered `features`.
+    fn over_socket(features: &'static [&'static str]) -> (Connection, UnixStream) {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let daemon = std::thread::spawn(move || {
+            let offered = daemon_handshake(&mut theirs, features);
+            (theirs, offered)
+        });
+        let mut c = scripted(Vec::new(), 38);
+        c.to = BufWriter::new(Box::new(ours.try_clone().unwrap()));
+        c.from = BufReader::new(Box::new(ours));
+        c.handshake().unwrap();
+        let (theirs, offered) = daemon.join().unwrap();
+        assert!(
+            offered.iter().any(|f| f == PIPELINED_OUTPUTS),
+            "{offered:?}"
+        );
+        (c, theirs)
+    }
+
+    #[test]
+    fn pipelining_takes_both_features() {
+        let (c, _) = over_socket(&[STRINGLY_RESULTS, PIPELINED_OUTPUTS, "other"]);
+        assert!(c.pipelined());
+        assert_eq!(c.features.len(), 2, "{:?}", c.features);
+        let (c, _) = over_socket(&[PIPELINED_OUTPUTS]);
+        assert!(!c.pipelined(), "the events ride on stringly results");
+        let (c, _) = over_socket(&[STRINGLY_RESULTS]);
+        assert!(!c.pipelined(), "a stock Determinate Nix");
+    }
+
+    fn write_published(w: &mut impl Write, json: &str) {
+        write_u64(w, STDERR_RESULT_STRINGLY).unwrap();
+        write_u64(w, 3).unwrap();
+        write_u64(w, 1).unwrap();
+        write_bytes(w, Published::KEY.as_bytes()).unwrap();
+        write_u64(w, 2).unwrap();
+        write_bytes(w, json.as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn a_published_output_reaches_the_caller_before_the_build_ends() {
+        let (mut c, mut daemon) = over_socket(&[STRINGLY_RESULTS, PIPELINED_OUTPUTS]);
+        let (heard_tx, heard) = std::sync::mpsc::channel::<Published>();
+        // The fake daemon publishes `meta`, and finishes the build only
+        // once the client has passed it on: a client that held it until
+        // the reply would never be answered.
+        let fake = std::thread::spawn(move || {
+            let op = read_u64(&mut daemon).unwrap();
+            assert_eq!(op, Op::BuildPathsWithResults as u64);
+            read_strings(&mut daemon).unwrap();
+            read_u64(&mut daemon).unwrap();
+            write_published(&mut daemon, PUBLISHED);
+            daemon.flush().unwrap();
+            let p = heard
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the client said nothing of meta while the build ran");
+            assert_eq!(p.output.as_str(), "meta");
+            write_u64(&mut daemon, STDERR_LAST).unwrap();
+            write_u64(&mut daemon, 1).unwrap();
+            write_bytes(&mut daemon, format!("{DRV}!*").as_bytes()).unwrap();
+            for n in [0, 0, 1, 0, 1797072520, 1797072523, 0, 0, 0] {
+                write_u64(&mut daemon, n).unwrap();
+            }
+            daemon.flush().unwrap();
+        });
+        let mut got = Vec::new();
+        let r = c
+            .build_paths_with(
+                &[DerivedPath::Built {
+                    drv: DrvPath::parse(DRV).unwrap(),
+                    outputs: BTreeSet::new(),
+                }],
+                &mut |p| {
+                    got.push(p.clone());
+                    heard_tx.send(p).unwrap();
+                },
+            )
+            .unwrap();
+        fake.join().unwrap();
+        assert_eq!(r[0].status, BuildStatus::Built);
+        assert_eq!(got, [Published::parse(PUBLISHED.as_bytes()).unwrap()]);
     }
 
     #[test]
