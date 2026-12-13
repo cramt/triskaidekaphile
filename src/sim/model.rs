@@ -4,6 +4,9 @@
 //! load, every run there advances at `1 / max(1, L / cores)` of its solo
 //! speed. Rates change only when a run starts or ends, or its staging
 //! ends, so the clock jumps from one of those to the next with no time step.
+//!
+//! A run may also publish outputs before it ends (`crate::pipeline`): each
+//! a share of its work in, which is a point on the same clock.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +26,26 @@ struct Run {
     phase: Phase,
     work: f64,
     par: f64,
+    /// Shares of `work` at which it publishes, ascending, each under 1.
+    marks: Vec<f64>,
+    /// The first of `marks` not yet passed.
+    next_mark: usize,
+}
+
+impl Run {
+    /// Solo-seconds of work from now to its next mark, while building.
+    fn to_mark(&self, left: f64) -> Option<f64> {
+        let share = self.marks.get(self.next_mark)?;
+        Some((left - self.work * (1.0 - share)).max(0.0))
+    }
+}
+
+/// What comes next for a run.
+#[derive(Debug, Clone, Copy)]
+enum Next {
+    Staged,
+    Marked,
+    Built,
 }
 
 #[derive(Debug, Clone)]
@@ -60,6 +83,8 @@ impl Machine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Staged(RunId),
+    /// Past the `k`th of its marks (`Model::start_marked`): it published.
+    Marked(RunId, usize),
     /// Built: `work` solo-seconds done.
     Built(RunId),
 }
@@ -82,6 +107,22 @@ impl Model {
     /// A run on `m`: `stage` seconds of staging, then `work` solo-seconds
     /// keeping `par` cores busy.
     pub fn start(&mut self, id: RunId, m: usize, stage: f64, work: f64, par: f64) {
+        self.start_marked(id, m, stage, work, par, Vec::new());
+    }
+
+    /// `start`, with the run marking each share of its work in `marks`
+    /// (ascending; one at its end or past it is its end, and not marked).
+    pub fn start_marked(
+        &mut self,
+        id: RunId,
+        m: usize,
+        stage: f64,
+        work: f64,
+        par: f64,
+        mut marks: Vec<f64>,
+    ) {
+        marks.retain(|s| (0.0..1.0).contains(s));
+        assert!(marks.is_sorted(), "marks out of order: {marks:?}");
         let phase = if stage > 0.0 {
             Phase::Staging { left: stage }
         } else {
@@ -93,6 +134,8 @@ impl Model {
                 phase,
                 work,
                 par: par.max(0.0),
+                marks,
+                next_mark: 0,
             },
         );
         assert!(prev.is_none(), "run {id} started twice");
@@ -109,18 +152,22 @@ impl Model {
         self.machines.iter().any(|m| m.runs.contains_key(&id))
     }
 
-    fn next(&self) -> Option<(f64, usize, RunId)> {
-        let mut best: Option<(f64, usize, RunId)> = None;
+    fn next(&self) -> Option<(f64, usize, RunId, Next)> {
+        let mut best: Option<(f64, usize, RunId, Next)> = None;
         for (i, m) in self.machines.iter().enumerate() {
             let rate = m.rate();
             for (&id, r) in &m.runs {
-                let t = self.now
-                    + match r.phase {
-                        Phase::Staging { left } => left,
-                        Phase::Building { left } => left / rate,
-                    };
+                let (dt, next) = match r.phase {
+                    Phase::Staging { left } => (left, Next::Staged),
+                    // a mark at the same time as the end comes first
+                    Phase::Building { left } => match r.to_mark(left) {
+                        Some(to) if to <= left => (to / rate, Next::Marked),
+                        _ => (left / rate, Next::Built),
+                    },
+                };
+                let t = self.now + dt;
                 if best.is_none_or(|b| (t, id) < (b.0, b.2)) {
-                    best = Some((t, i, id));
+                    best = Some((t, i, id, next));
                 }
             }
         }
@@ -153,15 +200,19 @@ impl Model {
     /// returns it; else moves the clock to `limit`.
     pub fn step(&mut self, limit: f64) -> Option<(f64, Event)> {
         match self.next() {
-            Some((t, m, id)) if t <= limit => {
+            Some((t, m, id, next)) if t <= limit => {
                 self.advance(t);
                 let run = self.machines[m].runs.get_mut(&id).expect("next run");
-                match run.phase {
-                    Phase::Staging { .. } => {
+                match next {
+                    Next::Staged => {
                         run.phase = Phase::Building { left: run.work };
                         Some((t, Event::Staged(id)))
                     }
-                    Phase::Building { .. } => {
+                    Next::Marked => {
+                        run.next_mark += 1;
+                        Some((t, Event::Marked(id, run.next_mark - 1)))
+                    }
+                    Next::Built => {
                         self.machines[m].runs.remove(&id);
                         Some((t, Event::Built(id)))
                     }
@@ -203,6 +254,33 @@ mod tests {
         // 2 build cores + 2 owner on 2 cores: half speed
         let (t, _) = m.step(f64::INFINITY).unwrap();
         assert!(close(t, 23.0));
+    }
+
+    #[test]
+    fn a_run_publishes_at_its_shares_of_the_work_on_a_shared_machine() {
+        // 10 s of work marking 40% and 70%, staged for 2 s, sharing one
+        // core with another run for its first 8 s of building
+        let mut m = Model::new(vec![Machine::new(1.0, 0.0)]);
+        m.start_marked(0, 0, 2.0, 10.0, 1.0, vec![0.4, 0.7, 1.0]);
+        m.start(1, 0, 2.0, 4.0, 1.0);
+        let mut seen = Vec::new();
+        while let Some((t, e)) = m.step(f64::INFINITY) {
+            if !matches!(e, Event::Staged(_)) {
+                seen.push((t, e));
+            }
+        }
+        // at half speed from 2 s: 4 s of work at 10 s, when run 1 ends; 7
+        // s of work 3 s later alone; the end 3 s after that, unmarked
+        let want = [
+            (10.0, Event::Marked(0, 0)),
+            (10.0, Event::Built(1)),
+            (13.0, Event::Marked(0, 1)),
+            (16.0, Event::Built(0)),
+        ];
+        assert_eq!(seen.len(), want.len(), "{seen:?}");
+        for ((t, e), (wt, we)) in seen.iter().zip(want) {
+            assert!(close(*t, wt) && *e == we, "{seen:?}");
+        }
     }
 
     #[test]

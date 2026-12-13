@@ -523,7 +523,8 @@ fn run_from(
                     }
                 }
             }
-            Some((_, Event::Staged(_))) => {}
+            // nothing here starts a marked run
+            Some((_, Event::Staged(_) | Event::Marked(..))) => {}
             None if sim.model.now() >= poll_at => {
                 // the poll: every postponed build tries again
                 sim.poll_from = Some(sim.model.now());

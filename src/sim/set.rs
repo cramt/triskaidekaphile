@@ -298,6 +298,14 @@ pub struct DagNode {
     /// where no run copied it alone: the placer then guesses
     /// (`place::size_hint`).
     pub drv_bytes: Option<u64>,
+    /// Its outputs besides `out`, any of which it may publish before it
+    /// ends (`crate::pipeline`): a crate's `meta`. The DAG file's
+    /// `attrs.NAME.outputs`.
+    pub outputs: Vec<String>,
+    /// Per dependency, the outputs of it this reads, where that is not
+    /// just `out`: a crate's compile reads its dependencies' `meta`. The
+    /// DAG file's `reads.NAME.DEP`.
+    pub reads: BTreeMap<String, Vec<String>>,
 }
 
 /// What a scheduler reads of a derivation besides its edges.
@@ -455,6 +463,7 @@ fn read_dag(file: &Path, pnames: &BTreeMap<String, String>) -> Result<Vec<DagNod
         .as_object()
         .ok_or_else(|| format!("{}: no attrs (rerun dag_from_expr.py)", file.display()))?;
     let edges = v["edges"].as_object().cloned().unwrap_or_default();
+    let reads = v["reads"].as_object().cloned().unwrap_or_default();
     let mut nodes: BTreeMap<String, DagNode> = BTreeMap::new();
     for (name, a) in attrs {
         let strs = |x: &Value| -> Vec<String> {
@@ -481,6 +490,19 @@ fn read_dag(file: &Path, pnames: &BTreeMap<String, String>) -> Result<Vec<DagNod
                     features: strs(&x["features"]),
                 }),
                 drv_bytes: None,
+                outputs: strs(&a["outputs"])
+                    .into_iter()
+                    .filter(|o| o != "out")
+                    .collect(),
+                reads: reads
+                    .get(name)
+                    .and_then(|r| r.as_object())
+                    .map(|r| {
+                        r.iter()
+                            .map(|(dep, outs)| (dep.clone(), strs(outs)))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             },
         );
     }

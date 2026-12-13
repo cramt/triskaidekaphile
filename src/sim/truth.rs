@@ -133,6 +133,23 @@ pub fn timed(j: &Job) -> bool {
 }
 
 impl Truth {
+    /// For a graph no set recorded: each job's solo seconds and the cores
+    /// it keeps busy, the same on every host in `hosts`. What a prediction
+    /// of a new graph runs on, a pipelined crate graph among them.
+    pub fn given(jobs: &[(&str, f64, f64)], hosts: &[&str]) -> Truth {
+        let mut t = Truth {
+            credit: 1.0,
+            ..Truth::default()
+        };
+        for &(name, secs, par) in jobs {
+            t.par.insert(name.to_string(), par);
+            for h in hosts {
+                t.solo.insert((name.to_string(), h.to_string()), vec![secs]);
+            }
+        }
+        t
+    }
+
     /// From every run of `set` but `leave_out`.
     pub fn fit(set: &Set, leave_out: Option<Round>) -> Truth {
         Truth::fit_with(set, leave_out, 1.0)

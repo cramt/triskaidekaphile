@@ -83,7 +83,8 @@ pub fn replay(held: &RecordedRun, truth: &Truth) -> (Vec<Prediction>, f64) {
                     });
                 }
             }
-            Some((_, Event::Staged(_))) => {}
+            // nothing here starts a marked run
+            Some((_, Event::Staged(_) | Event::Marked(..))) => {}
             None if ts <= ta => {
                 model.stop(stops[next_stop] as RunId);
                 next_stop += 1;
@@ -176,7 +177,8 @@ pub fn follow(set: &Set, held: &RecordedRun, truth: &Truth) -> f64 {
                     }
                 }
             }
-            Some((_, Event::Staged(_))) => {}
+            // nothing here starts a marked run
+            Some((_, Event::Staged(_) | Event::Marked(..))) => {}
             None => {
                 let (_, i) = next.expect("a release");
                 waiting.retain(|&w| w != i);

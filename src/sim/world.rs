@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::drive::{self, Done, Feed, Inputs, JobError, Launch, Ran, Report, World};
+use crate::drive::{self, Done, Feed, Inputs, JobError, Launch, Published, Ran, Report, World};
 use crate::executor::{Answer, Profile};
 use crate::history::History;
 use crate::load::Reading;
@@ -128,6 +128,29 @@ pub fn plan_of(dag: &[DagNode], start: Option<&Start>) -> (Plan, BTreeMap<DrvPat
     };
     let out_path =
         |i: usize| StorePath::parse(&store_path(i, &dag[i].name, '2')).expect("out path");
+    let outputs = |i: usize| -> BTreeMap<OutputName, StorePath> {
+        let mut m = BTreeMap::from([(OutputName::out(), out_path(i))]);
+        for (k, o) in dag[i].outputs.iter().enumerate() {
+            let name = OutputName::new(o).expect("an output name");
+            let path = store_path(
+                i,
+                &format!("{}-{o}", dag[i].name),
+                char::from(b'3' + k as u8),
+            );
+            m.insert(name, StorePath::parse(&path).expect("output path"));
+        }
+        m
+    };
+    // what node `i` reads of its dependency `d`: `out`, unless it says
+    let reads = |i: usize, d: usize| -> BTreeSet<OutputName> {
+        match dag[i].reads.get(&dag[d].name) {
+            Some(outs) => outs
+                .iter()
+                .map(|o| OutputName::new(o).expect("an output name"))
+                .collect(),
+            None => BTreeSet::from([OutputName::out()]),
+        }
+    };
     let mut plan = Plan::default();
     let mut drvs = BTreeMap::new();
     for (i, n) in dag.iter().enumerate() {
@@ -139,11 +162,8 @@ pub fn plan_of(dag: &[DagNode], start: Option<&Start>) -> (Plan, BTreeMap<DrvPat
             .map_or_else(|| fnv(&n.name), |s| s.0);
         let d = Derivation {
             name: n.name.clone(),
-            outputs: Outputs::InputAddressed(BTreeMap::from([(OutputName::out(), out_path(i))])),
-            input_drvs: deps
-                .iter()
-                .map(|&d| (drv_path(d), BTreeSet::from([OutputName::out()])))
-                .collect(),
+            outputs: Outputs::InputAddressed(outputs(i)),
+            input_drvs: deps.iter().map(|&d| (drv_path(d), reads(i, d))).collect(),
             input_srcs: BTreeSet::new(),
             system: "x86_64-linux".into(),
             pname: n.pname.clone(),
@@ -155,13 +175,20 @@ pub fn plan_of(dag: &[DagNode], start: Option<&Start>) -> (Plan, BTreeMap<DrvPat
             shape: Shape(shape),
             own_shape: shape,
         };
+        let deps: Vec<Dep> = deps
+            .iter()
+            .map(|&d| Dep {
+                node: NodeId(d as u32),
+                reads: crate::pipeline::Reads::of(plan.nodes[d].outputs.as_ref(), &reads(i, d)),
+            })
+            .collect();
         let mut node = Node::run(
             Class::Build {
                 drv: drv_path(i),
-                wanted: BTreeSet::from([OutputName::out()]),
+                wanted: d.outputs.names(),
             },
             &d,
-            deps.iter().map(|&d| Dep::whole(NodeId(d as u32))).collect(),
+            deps,
         );
         node.dependents = Vec::new();
         plan.append(node);
@@ -184,6 +211,8 @@ struct Going {
     started: f64,
     staged: Staged,
     cpu: f64,
+    /// What each of its model run's marks publishes, in order.
+    marks: Vec<(OutputName, StorePath)>,
 }
 
 /// A replay's knobs besides its inputs.
@@ -292,6 +321,10 @@ pub struct SimWorld<'a> {
     held: Vec<BTreeSet<StorePath>>,
     /// Each node's outputs.
     outs: Vec<BTreeSet<StorePath>>,
+    /// Per node, the outputs it publishes before it ends, at the share of
+    /// its work history learned for each (`History::published_share`),
+    /// earliest first.
+    publishes: Vec<Vec<(f64, OutputName, StorePath)>>,
 }
 
 /// Whether `e`'s builds can be told from its owner's (`main.rs`'s
@@ -303,9 +336,13 @@ fn watched(p: &Profile) -> bool {
 }
 
 impl<'a> SimWorld<'a> {
+    /// `history` is read for when each build publishes its outputs: the
+    /// model's runs publish them at the shares it learned.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         plan: &Plan,
         drvs: &BTreeMap<DrvPath, Derivation>,
+        history: &History,
         profiles: &'a [Profile],
         truth: &'a Truth,
         holdings: &'a Mutex<Holdings>,
@@ -359,7 +396,29 @@ impl<'a> SimWorld<'a> {
             .iter()
             .map(|p| Machine::new(f64::from(p.physical_cores) * truth.credit, 0.0))
             .collect();
+        let publishes = plan
+            .nodes
+            .iter()
+            .map(|n| {
+                let (Some(declared), Some(drv)) = (&n.outputs, n.class.drv()) else {
+                    return Vec::new();
+                };
+                let subject = crate::cost::subject(n, crate::history::JobKind::Build);
+                let mut v: Vec<(f64, OutputName, StorePath)> = declared
+                    .each()
+                    .filter_map(|(o, _)| {
+                        let share = history.published_share(&subject, o)?;
+                        let path = drvs[drv].outputs.path(o)?.clone();
+                        Some((share, o.clone(), path))
+                    })
+                    .filter(|(share, _, _)| *share < 1.0)
+                    .collect();
+                v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                v
+            })
+            .collect();
         SimWorld {
+            publishes,
             model: Model::new(machines),
             profiles,
             names: plan
@@ -575,7 +634,9 @@ impl World for SimWorld<'_> {
                 .expect("holdings")
                 .mark(l.on, l.need.iter().cloned());
             self.held[l.on.ix()].extend(l.need.iter().filter(|p| self.made.contains(*p)).cloned());
-            self.model.start(l.ticket, l.on.ix(), stage, work, par);
+            let shares = self.publishes[l.node.ix()].iter().map(|p| p.0).collect();
+            self.model
+                .start_marked(l.ticket, l.on.ix(), stage, work, par, shares);
             self.bases
                 .insert(l.ticket, (l.node, l.on, solo.basis, work));
         }
@@ -595,6 +656,10 @@ impl World for SimWorld<'_> {
                     ..Staged::default()
                 },
                 cpu: work * par,
+                marks: self.publishes[l.node.ix()]
+                    .iter()
+                    .map(|(_, o, p)| (o.clone(), p.clone()))
+                    .collect(),
             },
         );
     }
@@ -688,6 +753,19 @@ impl World for SimWorld<'_> {
                     let cpu = self.going[&ticket].cpu;
                     let used = Usage::Daemon(Reported::cpu_only(Duration::from_secs_f64(cpu)));
                     return Some(drive::Event::Done(self.done(ticket, Ok(Ran::Daemon(used)))));
+                }
+                Some((t, Step::Marked(ticket, k))) => {
+                    let g = &self.going[&ticket];
+                    let (output, path) = g.marks[k].clone();
+                    self.held[g.on.ix()].insert(path.clone());
+                    return Some(drive::Event::Published(Published {
+                        node: g.node,
+                        on: g.on,
+                        ticket,
+                        output,
+                        path,
+                        at: Duration::from_secs_f64(t),
+                    }));
                 }
                 Some((_, Step::Staged(_))) => {}
                 None => {
@@ -871,7 +949,9 @@ pub fn replay(
         .iter()
         .filter_map(|n| Some((n.name.as_str(), n.drv_bytes?)))
         .collect();
-    let mut world = SimWorld::new(&plan, &drvs, profiles, truth, &holdings, knobs, &drv_bytes);
+    let mut world = SimWorld::new(
+        &plan, &drvs, history, profiles, truth, &holdings, knobs, &drv_bytes,
+    );
     let names = world.names.clone();
     let report = drive::run(
         Inputs {
@@ -900,6 +980,116 @@ pub fn replay(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn dag_node(name: &str, deps: &[&str], outputs: &[&str], reads_meta: &[&str]) -> DagNode {
+        DagNode {
+            name: name.into(),
+            pname: name.into(),
+            deps: deps.iter().map(|d| d.to_string()).collect(),
+            prefer_local: false,
+            parallel: false,
+            features: Vec::new(),
+            nix: None,
+            drv_bytes: None,
+            outputs: outputs.iter().map(|o| o.to_string()).collect(),
+            reads: reads_meta
+                .iter()
+                .map(|d| (d.to_string(), vec!["meta".to_string()]))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_pipelined_crate_chain_is_predicted_from_when_each_crate_publishes() {
+        // c0 <- c1 <- c2, 100 s each on one core, each compile reading its
+        // dependency's metadata; bin links all three in 10 s
+        let dag = vec![
+            dag_node("c0", &[], &["meta"], &[]),
+            dag_node("c1", &["c0"], &["meta"], &["c0"]),
+            dag_node("c2", &["c1"], &["meta"], &["c1"]),
+            dag_node("bin", &["c0", "c1", "c2"], &[], &[]),
+        ];
+        let mut p = Profile::new(
+            "daemon".into(),
+            crate::cost::Resources {
+                cpu_milli: 8000,
+                mem_mb: 16000,
+                net_slots: 4,
+                disk_iops: 100_000,
+            },
+            crate::executor::Platform::new(&["x86_64-linux"], &[]),
+        );
+        p.physical_cores = 8;
+        let profiles = vec![p];
+        let host = profiles[0].host.as_str();
+        let truth = Truth::given(
+            &[
+                ("c0", 100.0, 1.0),
+                ("c1", 100.0, 1.0),
+                ("c2", 100.0, 1.0),
+                ("bin", 10.0, 1.0),
+            ],
+            &[host],
+        );
+        let noise = Noise::none();
+        let knobs = Knobs {
+            seed: 1,
+            noise: &noise,
+            policy: Policy::default(),
+            world: Scenario::default(),
+            outage: None,
+            start: None,
+        };
+        // measured before, on one core, so none is charged the machine
+        let mut known = History::default();
+        let subject = |name: &'static str| crate::history::Subject {
+            kind: crate::history::JobKind::Build,
+            system: "x86_64-linux",
+            pname: name,
+            role: None,
+            shape: None,
+        };
+        for (name, secs) in [("c0", 100), ("c1", 100), ("c2", 100), ("bin", 10)] {
+            known.record_job(
+                &subject(name),
+                &crate::history::Measured {
+                    wall: Duration::from_secs(secs),
+                    usage: Usage::daemon_cpu(Duration::from_secs(secs)),
+                    scratch: crate::scratch::Scratch::Disk,
+                },
+            );
+        }
+        // no crate has published early: one after another, then bin
+        let whole = replay(&dag, &profiles, &truth, &mut known.clone(), knobs);
+        assert!(
+            (whole.makespan() - 310.0).abs() < 1.0,
+            "{}",
+            whole.makespan()
+        );
+        // each publishes its metadata 40% in: c1 starts at 40 s, c2 at
+        // 80 s and ends at 180 s, then bin
+        let meta = OutputName::new("meta").unwrap();
+        for name in ["c0", "c1", "c2"] {
+            known.record_published(&subject(name), &meta, 0.4);
+        }
+        let mut learned = known.clone();
+        let piped = replay(&dag, &profiles, &truth, &mut learned, knobs);
+        assert!(
+            (piped.makespan() - 190.0).abs() < 1.0,
+            "{}",
+            piped.makespan()
+        );
+        let publishes = piped
+            .report
+            .events
+            .iter()
+            .filter(|e| matches!(e.what, crate::record::What::Publish { first: true, .. }))
+            .count();
+        assert_eq!(publishes, 3);
+        // and the run learned the shares it saw again
+        let share = learned.published_share(&subject("c1"), &meta).unwrap();
+        assert!((share - 0.4).abs() < 1e-6, "{share}");
+    }
 
     #[test]
     fn a_salt_reorders_ties_but_never_puts_a_build_before_its_inputs() {
