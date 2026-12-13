@@ -1577,8 +1577,8 @@ of 50 (mixed2) and 12 of 33 (mixed3) replays, 41 of 83, and they win
 apart in 71 of 83. So the replays were not far from the bench's 1 of 3
 on where they start.
 
-Nine variants of four ideas, each paired against today's rule over 50 salted seeds a set,
-judged in the fixed sim. "cold1" is mixed-cold1's six empty-history
+Nine variants of four ideas, each paired against today's rule over 50
+salted seeds a set, judged in the fixed sim. "cold1" is mixed-cold1's six empty-history
 starts in their recorded order, 300 replays. Cold is each set's warm-up
 from an empty history; warm is from saved or rebuilt histories:
 
@@ -1733,6 +1733,23 @@ always runs `Policy::default()`.
 | P12 | P11's set | `head_order=rank` (before this change) | 1,049.6 s | 865.1-1,150.0 | cockatrice on luna in 67% of replays (200 of 300). P11 is 6.1% [5.1, 7.1] under it seed for seed, which one set cannot resolve: the check is each range, and where cockatrice goes |
 | P13 | `mixed`, luna + Callisto, 3 rounds, every triskaidekaphile run from an empty history (`TRISKAIDEKAPHILE_BENCH_COLD=1`, below) | today's (`unknown_builds=4`) | 1,147.3 s | 861.7-1,514.1 | a median 1 second run a round; the two long builds win on machines of their own in most rounds (69 of the 80 replays that had two). Pooled over `sim 2026-12-12-mixed-mixed2 --cold` and `mixed3 --cold`, 100 replays |
 | P14 | P13's set | `unknown_builds=charge` (before this change) | 1,446.8 s | 1,114.0-1,596.9 | a median 6 second runs a round; the long builds on one machine, each built on both (1 of 100 replays split). P13 is 19.0% [16.2, 21.6] under it seed for seed, and P13's median of 3 rounds is under P14's in 95% of draws of 3 from each, so unlike P11-P12 this set can resolve the order too |
+| P15 | `mixed`, luna + Callisto, 3 rounds, every triskaidekaphile run from an empty history (`TRISKAIDEKAPHILE_BENCH_COLD=1`), as P13 but judged by the fixed sim | today's (`unknown_builds=4`) | 1,166.8 s | 871.6-1,512.4 | the long builds start on machines of their own in about half the rounds (41 of the 83 replays that had two) and win on machines of their own in most (71 of 83); a median 1 second run a round. Pooled over `sim 2026-12-12-mixed-mixed2 --cold` and `mixed3 --cold`, 100 replays, at `04e67ed`. mixed-cold1's real median (1,407.6) sits at the 88th percentile of this pool |
+| P16 | P15's set | `unknown_builds=charge` | 1,448.1 s | 1,126.5-1,597.1 | the long builds start apart in 22 of 100 replays and win apart in 1 of 100; a median 6 second runs a round. P15 is 16.3% [14.1, 18.6] under it seed for seed, and P15's median of 3 rounds is under P16's in 93% of draws of 3 from each. mixed-cold1's real median (1,556.5) sits at the 89th percentile |
+
+### P15 and P16: no candidate to bench
+
+P15 and P16 were to pit today's rule against a way of keeping the long
+builds apart. None of the nine tried paid in the fixed sim ("Keeping
+unknown long builds apart"), so there is no candidate arm. They are P13
+and P14 again, judged by the fixed sim, and the set that would check
+them is the same command as below. Besides each median's range, it
+checks where the long builds *start* (each round's first `start` of
+cockatrice and rhystic-tracker): about half the rounds apart under
+today's rule, about 1 in 5 under `charge`. mixed-cold1 already fits
+both at its 88th-89th percentile and had them apart at the start in 1 of
+3, so a second set would mostly add rounds to that count. It is not
+worth 3 hours of luna and Callisto unless the next change to the
+decisions also needs a cold set; then run it as that change's baseline.
 
 ### Benching P13 and P14
 
