@@ -1,6 +1,9 @@
 # Pipelined derivations: starting dependents before a build ends
 
-Research and design, 2026-12-11; API section 2026-12-13. triskaidekaphile's side of the contract is built (2026-12-13, "triskaidekaphile's side" below) and tested only against fake daemons and modelled machines: no patched daemon exists yet. Nothing is measured.
+Research and design, 2026-12-11; API section 2026-12-13. The Nix-language
+half ("What's built") and triskaidekaphile's side ("triskaidekaphile's
+side") are built, and tested only against fake daemons and modelled
+machines: no patched daemon exists yet. Nothing is timed.
 
 ## The gap
 
@@ -32,12 +35,12 @@ its outputs:
 ```nix
 mkDerivation {
   pname = "foo";
-  outputs = [ "meta" "out" ];   # meta first, then out
+  outputs = [ "rmeta" "out" ];   # meta first, then out
   requiredSystemFeatures = [ "builder-rpc-v0" ];
-  # the builder runs `nix store submit-output "$meta" meta` once meta is written
+  # the builder runs `nix store submit-output "$rmeta" rmeta` once meta is written
   ...
 }
-# a dependent that compiles against foo needs only foo.meta
+# a dependent that compiles against foo needs only foo.rmeta
 ```
 
 It scales to any number of stages: `(D1, (D2, (D3, ...)))` is a cons
@@ -75,7 +78,7 @@ the `.rmeta` is written.
 ## The API: one declaration, a native build and a shim
 
 A package declares its stages once. Which build runs is a backend
-choice, and a dependent can't tell them apart: it writes `foo.meta` or
+choice, and a dependent can't tell them apart: it writes `foo.rmeta` or
 `foo.out` either way.
 
 ```nix
@@ -85,7 +88,7 @@ pipeline.mkDerivation {
   # working state a stage hands to the next (empty when each script
   # starts from its inputs, as rustc's --emit=link does).
   stages = [
-    { output = "meta"; build = "rustc --emit=metadata ..."; }
+    { output = "rmeta"; build = "rustc --emit=metadata ..."; }
     { output = "out";  build = "rustc --emit=link ...";     }
   ];
   carry = [ ];
@@ -100,8 +103,8 @@ pipeline.mkDerivation {
   (see "The contract"). It needs a daemon with `builder-rpc-v0` and our
   input-addressed extension; there is no stock-Nix fallback inside it,
   which is what the shim is for.
-- **shim:** one derivation per stage, `foo-meta`, then `foo` with
-  `foo-meta` as an input. Each stage copies in the previous stage's
+- **shim:** one derivation per stage, `foo-rmeta`, then `foo` with
+  `foo-rmeta` as an input. Each stage copies in the previous stage's
   carry and runs its own script. Stages arrive early on any Nix. The
   cost is a copy of the carry per stage (across machines too), or, with
   no carry, rerunning what the earlier stages did.
@@ -125,7 +128,7 @@ ones the builder first adds with `nix store add`. We use the same API,
 `nix store submit-output PATH NAME` over the same restricted daemon
 socket, and extend it to input-addressed outputs: the builder gets its
 output paths in the environment as every derivation does (`$out`,
-`$meta`), writes an output there and submits it in place. That keeps
+`$rmeta`), writes an output there and submits it in place. That keeps
 dependents' `.drv`s ordinary (no content-addressed resolution in tk, no
 `ca-derivations` on the daemons). We add the message that tells the
 client, and the scheduler that acts on it.
@@ -137,7 +140,7 @@ from builder-rpc derivations, since its outputs are content-addressed;
 an input-addressed one gets them as usual.
 
 **Builder to daemon.** To publish output `meta`, the builder finishes
-writing `$meta` and runs `nix store submit-output "$meta" meta` (the
+writing `$rmeta` and runs `nix store submit-output "$rmeta" rmeta` (the
 `nix` in its closure: our patched Determinate, or upstream 2.36 or
 later). The daemon recognises the derivation's own output path, then
 registers it in place: canonicalised, read-only, references scanned
@@ -162,11 +165,64 @@ feature `pipelined-outputs` (it needs `stringly-results`) gets one
 op's log stream, once the output is valid:
 
     key:   nix.build.output-published
-    value: {"drvPath":"/nix/store/...-foo.drv","output":"meta","outPath":"/nix/store/...-foo-meta"}
+    value: {"drvPath":"/nix/store/...-foo.drv","output":"rmeta","outPath":"/nix/store/...-foo-rmeta"}
 
 A client that didn't negotiate it gets nothing new. A patched
 `nix-daemon --stdio` proxy (ssh-ng) negotiates it upstream and forwards
 the field. The final `nix.build.result` still lists every output.
+
+## What's built (2026-12-13)
+
+- `nix/pipeline`: `pipeline.mkDerivation` with both backends, exported as
+  `lib.pipeline`, `lib.pipelineOverlay` and `overlays.pipeline-shim`, and
+  `pipeline-publish`. The native backend takes `nix` as an argument (the
+  patched one) and has no stock-daemon fallback, as the contract says.
+  Flake checks build a three-stage toy both ways; the native one runs
+  without builder-rpc-v0 against a fake `pipeline-publish` that refuses
+  what the daemon will (`nix/pipeline/fake-daemon.nix`).
+- `nix/pipeline/rust`: a fork of nixpkgs' `buildRustCrate` on it, which
+  crate2nix's Cargo.nix takes as `buildRustCrateForPkgs`. A plain library
+  crate has outputs `rmeta` and `out`; proc-macros, crates with binaries
+  and other crate types link, so they are one stage.
+- `nix/crates`: this repo's crate graph through crate2nix, as plain
+  `buildRustCrate`, the shim and the native backend; `bench/crates-*.nix`
+  are the bench sets, with the cargo build as a fourth.
+
+Three things the building turned up:
+
+- **The output is `rmeta`, not `meta`.** stdenv gives every derivation a
+  `meta` attribute (description, license), which shadows an output of
+  that name: `foo.meta` is never the output. mkDerivation refuses `meta`
+  and other attribute names as outputs.
+- **The shim's metadata stage runs the whole rustc command and stops it at
+  the .rmeta.** `rustc --emit=metadata` alone writes no MIR, so a dependent
+  instantiating a generic or inline function fails ("missing optimized
+  MIR"). And `--emit` is part of the crate hash: an rlib from
+  `--emit=link` doesn't match an rmeta from `--emit=metadata,link`
+  (E0460 at the final link). So both shim stages run the same
+  `--emit=metadata,link --json=artifacts` command, the first killed when
+  rustc reports the .rmeta, as rules_rust's `--rustc-quit-on-rmeta` does.
+  The two runs' .rmeta files are byte-identical, and the shim-built
+  graph links.
+- **The last stage must be `out`.** stdenv needs an `out`, and as the
+  default output it makes `${foo}` the whole result in both backends.
+
+Untimed shape of the crate graph (salt `probe`, `bench/drv-depth.py`;
+depth counts stages, each one build or one pipelined output, whatever it
+costs):
+
+| variant | derivations built | critical path |
+|---|---|---|
+| buildRustCrate | 204 | 18 whole crates |
+| pipeline-shim | 389 | 20 stages: 16 rmeta, 4 whole |
+| pipeline-native | 204 (185 pipelined) | 20 stages: 16 rmeta, 4 whole |
+
+The chain is unicode-ident, proc-macro2, quote, syn, synstructure,
+zerofrom-derive, then zerofrom through the icu crates, idna, url and
+ureq to the root. Pipelined, the whole builds on it are the proc-macro
+zerofrom-derive and synstructure, whose rlib it links, ureq, whose rlib the
+root links, and the root; every other step is an rmeta stage. The cargo
+build is one derivation.
 
 ## triskaidekaphile's side (built 2026-12-13)
 
