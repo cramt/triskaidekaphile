@@ -154,6 +154,27 @@ Outputs not submitted are registered at the end as today. Outputs
 submitted before a failure stay valid. Content-addressed builder-rpc
 derivations behave as upstream.
 
+Pinned down by the daemon patch (nixconf `pipelined-outputs.patch`):
+
+- `submit-output` is behind `dynamic-derivations` on both sides, as
+  upstream has it: the builder's `nix` needs
+  `--extra-experimental-features 'nix-command dynamic-derivations'`,
+  and the daemon needs `dynamic-derivations` on (which is also what
+  makes its store advertise `builder-rpc-v0`; nixconf adds the feature
+  explicitly, since NixOS writes its own `system-features`). With
+  `nix-command` alone the command fails before it reaches the daemon.
+- The path given may be the output's path or the scratch path the
+  builder sees in `$NAME` (hash rewriting outside a sandbox); anything
+  else is refused.
+- The daemon registers a copy, so the builder can still read what it
+  submitted (inside a sandbox it keeps its own copy at the path), but a
+  later write never reaches the store.
+- Output checks (`allowedReferences` and friends) apply when the output
+  is submitted, and may name outputs that come later.
+- In a check or repair build (`--rebuild`, `--repair`) a submission is
+  only recorded, and the output is compared or replaced at the end with
+  the rest; no `nix.build.output-published` is sent then.
+
 `pipeline-publish NAME` wraps `nix store submit-output "${!NAME}" NAME`.
 A daemon without `builder-rpc-v0` advertises no such system feature and
 won't take the derivation, so on stock Nix the package set uses the shim
