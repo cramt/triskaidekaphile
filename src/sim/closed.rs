@@ -172,6 +172,9 @@ pub enum Starts {
     /// policies paired. A round is then not a judge of the policy replayed
     /// from it, so its `real` is only what that round took.
     EverySaved,
+    /// The warm-up, from an empty history, its ties in a fresh salt's order
+    /// each seed (`world::salted`): a run of packages nothing has measured.
+    Cold,
 }
 
 impl Starts {
@@ -181,6 +184,11 @@ impl Starts {
             Starts::EverySaved => set
                 .all_runs()
                 .filter(|r| r.round != Round::Warmup && r.start.is_some())
+                .collect(),
+            Starts::Cold => set
+                .runs
+                .iter()
+                .filter(|r| r.round == Round::Warmup)
                 .collect(),
         }
     }
@@ -537,9 +545,17 @@ pub fn lose(
             .ok_or_else(|| format!("Nix's machines have no {host}"))?;
         let mut alone = pool.clone();
         alone.remotes[remote].max_jobs = 0;
-        let truth = set.truth(Some(r.round), &siblings);
+        // a cold start is `cold`'s, so its no-loss replays are the same
+        let truth = match starts {
+            Starts::Cold => set.truth(None, &siblings),
+            Starts::Today | Starts::EverySaved => set.truth(Some(r.round), &siblings),
+        };
         for seed in 0..seeds {
             let (history, start) = history_before(set, r, &truth, seed, &noise, decide);
+            let dag = match starts {
+                Starts::Cold => super::world::salted(&set.dag, seed),
+                Starts::Today | Starts::EverySaved => set.dag.clone(),
+            };
             let knobs = |outage| Knobs {
                 seed: seed_of(seed, r.round),
                 noise: &noise,
@@ -548,14 +564,8 @@ pub fn lose(
                 outage,
                 start,
             };
-            let base = replay(
-                &set.dag,
-                &r.profiles,
-                &truth,
-                &mut history.clone(),
-                knobs(None),
-            )
-            .makespan();
+            let base =
+                replay(&dag, &r.profiles, &truth, &mut history.clone(), knobs(None)).makespan();
             out.base.push(base);
             let others: Vec<_> = r
                 .profiles
@@ -564,9 +574,8 @@ pub fn lose(
                 .filter(|&(i, _)| i != loss.on.ix())
                 .map(|(_, p)| p.clone())
                 .collect();
-            out.without.push(
-                replay(&set.dag, &others, &truth, &mut history.clone(), knobs(None)).makespan(),
-            );
+            out.without
+                .push(replay(&dag, &others, &truth, &mut history.clone(), knobs(None)).makespan());
             let nix_base = nix::run(&set.dag, &pool, &truth, &noise, seed, 0.0).makespan;
             out.nix_base.push(nix_base);
             out.nix_without
@@ -576,7 +585,7 @@ pub fn lose(
                 let outage =
                     super::world::Outage::new(loss.on, from, loss.back_after.map(|b| from + b))?;
                 let rep = replay(
-                    &set.dag,
+                    &dag,
                     &r.profiles,
                     &truth,
                     &mut history.clone(),
@@ -621,8 +630,26 @@ pub fn lose(
 /// knows every build as well as a prior learned from other packages ever
 /// could: its true solo time and parallelism on home, under its pname, so
 /// the estimates read it as learned elsewhere (`Source::Learned`, doubted
-/// 2x), not as home's own. Per seed, (empty, oracle) makespans.
-pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, String> {
+/// 2x), not as home's own. Per seed, (empty, oracle) makespans. Each seed
+/// orders the plan as a fresh salt would (`world::salted`): from an empty
+/// history every build ties on rank.
+/// One seed of `cold`.
+#[derive(Debug, Clone)]
+pub struct Cold {
+    /// From an empty history.
+    pub empty: f64,
+    /// From the oracle's.
+    pub known: f64,
+    /// Second runs the empty-history replay started.
+    pub races: usize,
+    /// The cpu-seconds its stopped copies kept busy (`Replay::wasted`).
+    pub wasted: f64,
+    /// Whether its long builds (over half the makespan) each won on a
+    /// machine of its own; `None` with fewer than two.
+    pub split: Option<bool>,
+}
+
+pub fn cold(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Result<Vec<Cold>, String> {
     use crate::history::{JobKind, Measured};
     use crate::worker::usage::{Reported, Usage};
     let w = set
@@ -630,7 +657,7 @@ pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, St
         .iter()
         .find(|r| r.round == Round::Warmup)
         .ok_or_else(|| format!("{}: no warm-up", set.name))?;
-    let truth = set.truth(None, &set.siblings());
+    let truth = set.truth_with(None, &set.siblings(), world.core_credit.get());
     let noise = noise(set);
     let home = &w.profiles[0];
     let (plan, _) = super::world::plan_of(&set.dag, None);
@@ -656,19 +683,30 @@ pub fn cold(set: &Set, seeds: u64, policy: Policy) -> Result<Vec<(f64, f64)>, St
                 seed: seed_of(seed, Round::Warmup),
                 noise: &noise,
                 policy,
-                world: Scenario::default(),
+                world,
                 outage: None,
                 start: None,
             };
-            let empty = replay(
-                &set.dag,
-                &w.profiles,
-                &truth,
-                &mut History::default(),
-                knobs,
-            );
-            let known = replay(&set.dag, &w.profiles, &truth, &mut oracle.clone(), knobs);
-            (empty.makespan(), known.makespan())
+            let dag = super::world::salted(&set.dag, seed);
+            let empty = replay(&dag, &w.profiles, &truth, &mut History::default(), knobs);
+            let known = replay(&dag, &w.profiles, &truth, &mut oracle.clone(), knobs);
+            let span = empty.makespan();
+            let long: Vec<usize> = empty
+                .report
+                .trace
+                .iter()
+                .filter(|t| t.ok && !t.cancelled && t.end_s - t.start_s > span / 2.0)
+                .map(|t| t.on)
+                .collect();
+            Cold {
+                empty: span,
+                known: known.makespan(),
+                races: empty.report.races,
+                wasted: empty.wasted(&truth),
+                split: (long.len() > 1).then(|| {
+                    long.iter().collect::<std::collections::BTreeSet<_>>().len() == long.len()
+                }),
+            }
         })
         .collect())
 }
