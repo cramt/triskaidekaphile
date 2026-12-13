@@ -29,6 +29,11 @@
 #                   (TRISKAIDEKAPHILE_RAM_BUILD_DIR=off): the baseline for the
 #                   per-build RAM decision (src/scratch.rs)
 #
+# TRISKAIDEKAPHILE_BENCH_COLD=1 starts every triskaidekaphile run from an
+# empty history, warm-up or round, as a package nothing has measured does:
+# a cold run is one per set otherwise (docs/research/simulator.md, "Builds
+# nothing has measured"). The warm-ups still warm the stores.
+#
 # Both pool variants get the same machines, read again before every run:
 # set 2 gave Nix saturn (14 of its 27 builds) and triskaidekaphile only Callisto,
 # and saturn went offline half an hour later. TRISKAIDEKAPHILE_BENCH_HOSTS
@@ -47,6 +52,7 @@ ram_dir=${TRISKAIDEKAPHILE_BENCH_RAM_DIR:-/run/tk-nix-build}
 # started, for 10 minutes before it was killed by hand. mixed runs take
 # ~2,100 s, so raise it for them.
 run_timeout=${TRISKAIDEKAPHILE_BENCH_RUN_TIMEOUT:-1800}
+cold=${TRISKAIDEKAPHILE_BENCH_COLD:-0}
 # extra `--option NAME VALUE` pairs for every nix-* variant, e.g.
 # "build-poll-interval 1": nixconf's 5 slows Nix's waits for a remote slot
 # (docs/research/build-overheads.md)
@@ -122,6 +128,7 @@ whole_pool() {
   echo "pool: $(cat "$pool_file" 2>/dev/null)"
   echo "reachable: $hosts"
   echo "triskaidekaphile: $(git rev-parse --short HEAD)"
+  echo "cold: $cold"
   grep -E '^(max-jobs|cores|builders|builders-use-substitutes) ' /etc/nix/nix.conf || true
 } | tee "$out/env.txt"
 
@@ -179,7 +186,11 @@ run() {
   # 3 of 3 on its starting histories, and from equal starts was never more
   # than 0.7% ahead (docs/research/simulator.md, question 4).
   local hist=$history
-  if [ "$tag" != warmup ]; then
+  if [ "$cold" = 1 ]; then
+    # written, not left out, so the round's saved copy says it started empty
+    hist=$out/cold-history.json
+    printf '{"version":2,"jobs":{},"links":{}}\n' >"$hist"
+  elif [ "$tag" != warmup ]; then
     hist=$out/history-$variant.json
     [ -f "$hist" ] || [ ! -f "$history" ] || cp "$history" "$hist"
   fi

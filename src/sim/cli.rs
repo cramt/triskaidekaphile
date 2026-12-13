@@ -21,8 +21,11 @@ from the history the rounds before it would have left.
 triskaidekaphile's makespans against no loss and against Nix losing it.
 --cold replays the warm-up from an empty history and from one that knows
 every build's true time, which bounds what a better cold-build prior can
-gain.
---json PATH writes each round's replays seed by seed.
+gain; each seed orders the plan as a fresh salt would, since from an empty
+history every build ties on rank. With --lose it loses the machine during
+the warm-up instead of the later rounds.
+--json PATH writes each round's replays seed by seed (with --cold, each
+seed's makespans).
 --as-ran replays each round with the policy that ran it (as the gates
 do), not today's.
 --every-start replays from every round that saved its history, whichever
@@ -34,7 +37,9 @@ the model's own assumption.
 --set replays every round with one of the decisions' constants changed
 (src/policy.rs): straggler_factor, straggler_min_over (seconds),
 race_margin, idle_race_margin, hedge_share, hedge_margin,
-full_speed_per_core, max_attempts; the margins and hedge_share take off.
+full_speed_per_core, max_attempts, head_order (rank or soonest_end),
+unknown_builds (charge, or the cores a build nothing has measured is taken
+to use); the margins and hedge_share take off.
 The decisions' own lines go to stderr only with -v.";
 
 /// The decisions print as a real run does; a replay of hundreds of runs
@@ -490,23 +495,39 @@ pub fn main(args: &[String]) -> Result<bool, String> {
             Err("the gates replay what each round ran; --set is for a set's replays".into())
         }
         Some("gates") => gates(seeds, verbose, world.core_credit.get()),
-        Some(_) if cold => {
+        Some(_) if cold && lose.is_none() => {
             for name in &sets {
                 let set = Set::load(name)?;
                 let runs = {
                     let _q = Quiet::new(verbose);
-                    closed::cold(&set, seeds, policy)?
+                    closed::cold(&set, seeds, policy, world)?
                 };
-                let empty: Vec<f64> = runs.iter().map(|r| r.0).collect();
-                let known: Vec<f64> = runs.iter().map(|r| r.1).collect();
+                let empty: Vec<f64> = runs.iter().map(|r| r.empty).collect();
+                let known: Vec<f64> = runs.iter().map(|r| r.known).collect();
+                let races: Vec<f64> = runs.iter().map(|r| r.races as f64).collect();
+                let wasted: Vec<f64> = runs.iter().map(|r| r.wasted).collect();
+                let long = runs.iter().filter(|r| r.split.is_some()).count();
+                let split = runs.iter().filter(|r| r.split == Some(true)).count();
                 println!(
-                    "{}, {} policy: the warm-up from an empty history {}, from one that knows every build {} {}",
+                    "{}, {} policy: the warm-up from an empty history {}, from one that knows every build {} {}; from empty: second runs median {}, cpu-seconds of stopped copies median {:.0}, long builds each on a machine of its own in {split} of {long}",
                     set.name,
                     policy.describe(),
                     spread(&empty),
                     spread(&known),
                     paired(&known, &empty),
+                    quantile(&races, 0.5),
+                    quantile(&wasted, 0.5),
                 );
+                if let Some(path) = &json {
+                    let v = serde_json::json!({
+                        "set": set.name,
+                        "policy": policy.describe(),
+                        "empty": empty,
+                        "known": known,
+                    });
+                    std::fs::write(path, serde_json::to_vec_pretty(&v).expect("json"))
+                        .map_err(|e| format!("{path}: {e}"))?;
+                }
             }
             Ok(true)
         }
@@ -522,6 +543,7 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                         .collect::<Result<_, _>>()?,
                     back_after: back,
                 };
+                let starts = if cold { closed::Starts::Cold } else { starts };
                 let l = {
                     let _q = Quiet::new(verbose);
                     closed::lose(&set, starts, seeds, decide, &loss)?

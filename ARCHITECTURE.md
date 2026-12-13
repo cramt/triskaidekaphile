@@ -119,7 +119,10 @@ DRV paths
   times how much the estimate's source is doubted. A spare machine only
   gets what the build machines cannot start. The order of the jobs near
   the top rank (`order_head`) is chosen by placing each order of the first
-  four as a trial and keeping the one whose last job ends soonest. The why and the
+  four as a trial and keeping the one whose last job ends soonest. A build
+  nothing has measured is taken to use 4 cores when crowding is worked out
+  (`Placer::crowds`), so builds that all look alike spread before they
+  crowd; a race or hedge is costed at its charge (`Nth`). The why and the
   numbers: `docs/explanation/executors.md` and `scheduling.md`.
 - `load.rs`: what a machine has free now. A sampler on each machine reports,
   every 5 s, the cpu its owner uses, the cpu the Nix daemon's builds use and
@@ -142,13 +145,15 @@ DRV paths
   it measured into history. Every 5 s it also looks for stragglers, starts
   their second runs, and cancels whichever run of a job loses. The head of
   the critical path is hedged on a second machine when that is likely to
-  finish sooner. Builds and fetches run with `substitute = false`: the plan
+  finish sooner, though a build nothing has measured is not hedged onto a
+  machine running another such build. Builds and fetches run with `substitute = false`: the plan
   already decided what substitutes. Everything it asks of the machines and
   does to them goes through a `World`, and time comes only from
   `World::now`, so a scripted or simulated world gets the same decisions
   (`docs/research/simulator.md`).
 - `policy.rs`: the decisions' constants (stragglers, race and hedge
-  margins, the crowding knee, attempts, the head's order), each
+  margins, the crowding knee, attempts, the head's order, how builds
+  nothing has measured are taken), each
   with the case for its value. A real run keeps the defaults unless given
   `--set`, and records every one; `triskaidekaphile sim SET --set
   knob=value` replays a set with one changed, and a knob it does not know

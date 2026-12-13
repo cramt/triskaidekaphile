@@ -19,9 +19,9 @@ use crate::cost::{Estimate, Lane, Resources, Source};
 use crate::executor::{Answer, Profile, Role};
 use crate::history::{History, JobKind, Measured, Subject};
 use crate::load::{Lending, Reading};
-use crate::place::{NodeInputs, Placer, Running};
+use crate::place::{NodeInputs, Nth, Placer, Running};
 use crate::plan::{Class, NodeId, Plan, Via};
-use crate::policy::{HeadOrder, Policy};
+use crate::policy::{HeadOrder, Policy, Unknown};
 use crate::record::{self, Ending, ExecutorRecord, Log, PlanRecord, What};
 use crate::sched::{Admission, ExecutorId, Health, Outcome, Scheduler, State};
 use crate::scratch::Scratch;
@@ -561,9 +561,9 @@ pub struct Core<'a> {
     /// Jobs a run of which failed with its build dir in RAM: they build on
     /// disk for the rest of the run, wherever they go.
     ram_failed: BTreeSet<NodeId>,
-    /// The placer's view of what runs where: each run's expected end and
-    /// charge.
-    running: Vec<BTreeMap<NodeId, (Duration, Resources)>>,
+    /// The placer's view of what runs where: each run's expected end,
+    /// charge, and the cpu it is taken to crowd with (`Placer::crowds`).
+    running: Vec<BTreeMap<NodeId, (Duration, Resources, u32)>>,
     live: BTreeMap<NodeId, Vec<Live>>,
     next_ticket: u64,
     log: RefCell<Log>,
@@ -625,7 +625,7 @@ impl<'a> Core<'a> {
         let total = plan.nodes.len();
         let finished = 0usize;
         let attempts = vec![0u32; plan.nodes.len()];
-        let running: Vec<BTreeMap<NodeId, (Duration, Resources)>> =
+        let running: Vec<BTreeMap<NodeId, (Duration, Resources, u32)>> =
             vec![BTreeMap::new(); profiles.len()];
         let live: BTreeMap<NodeId, Vec<Live>> = BTreeMap::new();
         let next_ticket = 0u64;
@@ -927,9 +927,10 @@ impl<'a> Core<'a> {
             .iter()
             .map(|m| {
                 m.iter()
-                    .map(|(&node, &(end, charge))| Running {
+                    .map(|(&node, &(end, charge, crowds))| Running {
                         end,
                         charge,
+                        crowds,
                         rank: sched.rank(node),
                     })
                     .collect()
@@ -968,6 +969,7 @@ impl<'a> Core<'a> {
             rank: &rank_of,
             critical: sched.top_rank(),
             full_speed_per_core: policy.full_speed_per_core,
+            unknown: policy.unknown,
             now,
             log: !quiet,
             events: Some(log),
@@ -1010,6 +1012,24 @@ impl<'a> Core<'a> {
         // history. Otherwise a race must be a clear win.
         let mut races = Vec::new();
         let nothing_ready = sched.ready_count() == 0;
+        // Builds nothing has measured all tie at the top rank, so each is
+        // "the head" and was hedged: mixed3's warm-up copied every one of
+        // luna's onto Callisto, and where each machine had one of the two
+        // long builds, each got the other's too. Any of them may be long,
+        // so one is not hedged onto a machine running another
+        // (`Policy::unknown`). A straggler still races there, on the
+        // stricter race margin: on a machine slower than it looked, those
+        // races are the rescue (wide-set2's luna).
+        let mut unmeasured_on = vec![0usize; profiles.len()];
+        if matches!(policy.unknown, Unknown::Big(_)) {
+            for n in live.keys().copied().chain(admitted.iter().map(|a| a.node)) {
+                for r in sched.runs(n) {
+                    if crate::place::unmeasured_build(plan, n, &r.est) {
+                        unmeasured_on[r.on.ix()] += 1;
+                    }
+                }
+            }
+        }
         let top = sched.top_rank();
         for (node, mut best) in raceable {
             let n = plan.node(node);
@@ -1021,16 +1041,22 @@ impl<'a> Core<'a> {
                 let here: Vec<ExecutorId> = sched.runs(node).iter().map(|r| r.on).collect();
                 // one hedge, not one per machine
                 let hedge = head.filter(|_| here.len() == 1);
+                let unmeasured = matches!(policy.unknown, Unknown::Big(_))
+                    && sched
+                        .runs(node)
+                        .iter()
+                        .any(|r| crate::place::unmeasured_build(plan, node, &r.est));
                 let pick = views
                     .iter()
                     .filter(|v| {
-                        !here.contains(&v.id)
+                        !(hedge.is_some() && unmeasured && unmeasured_on[v.id.ix()] > 0)
+                            && !here.contains(&v.id)
                             && v.health == Health::Up
                             && profiles[v.id.ix()]
                                 .platform
                                 .can_build(&n.system, &n.features)
                     })
-                    .map(|v| (v, placer.terms(node, v)))
+                    .map(|v| (v, placer.terms(node, v, Nth::Second)))
                     .filter(|(v, t)| {
                         let margin = match hedge {
                             Some(h) => Some(h.margin),
@@ -1064,9 +1090,13 @@ impl<'a> Core<'a> {
                     },
                 );
                 sched.race(node, on, t.est);
+                if unmeasured {
+                    unmeasured_on[on.ix()] += 1;
+                }
                 placer.running.borrow_mut()[on.ix()].push(Running {
                     end: now + t.run,
                     charge: t.est.charge,
+                    crowds: t.est.charge.cpu_milli,
                     rank: sched.rank(node),
                 });
                 report.races += 1;
@@ -1156,9 +1186,14 @@ impl<'a> Core<'a> {
             }
             // in this host's seconds, as the placer's wait terms are
             let speed = exec.speed;
+            let crowds = crate::place::crowds(policy.unknown, plan, node, &est, exec);
             running[on.ix()].insert(
                 node,
-                (world.now() + est.duration.mul_f64(speed), est.charge),
+                (
+                    world.now() + est.duration.mul_f64(speed),
+                    est.charge,
+                    crowds,
+                ),
             );
             let ticket = *next_ticket;
             *next_ticket += 1;

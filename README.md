@@ -103,7 +103,13 @@ order. From its histories, though, rank order put cockatrice on luna too,
 every time. With the same placements, the set can't tell the two apart; it
 shows the ordering costs nothing. Its warm-up, from an empty history,
 stacked all three long builds on luna and hedged copies onto Callisto
-(1,726.5 s). Builds nothing is known about are the open case.
+(1,726.5 s). A build nothing has measured is now taken to use 4 cores when
+it is placed, and is not hedged onto a machine running another. Replayed
+from an empty history, that takes mixed2's warm-up 23.4% less and mixed3's
+14.3% less, and 19 of 22 cold wide and mixed sets end sooner. Two sets
+where luna was slower than its probe end 11-18% later. Not benched yet:
+the prediction is P13 in docs/research/simulator.md, for a set of cold
+runs (`TRISKAIDEKAPHILE_BENCH_COLD=1`).
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):

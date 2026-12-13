@@ -475,6 +475,37 @@ fn read_dag(file: &Path, pnames: &BTreeMap<String, String>) -> Result<Vec<DagNod
     Ok(order)
 }
 
+/// What the run's own reader made of each derivation, where its record's
+/// plan says: the pinned DAG's attrs are what triskaidekaphile read before
+/// `96d07cb` opened `__json`, so from `wide-today1` on they charged a cold
+/// round's builds as the run did not (caddy-cloudflare serial where mixed3
+/// gave it every core).
+fn attrs_read(v: &Value) -> Vec<(String, Attrs)> {
+    let nodes = v
+        .get("plan")
+        .and_then(|p| p.get("nodes"))
+        .and_then(Value::as_array);
+    nodes
+        .into_iter()
+        .flatten()
+        .filter_map(|n| {
+            Some((
+                n.get("name")?.as_str()?.to_string(),
+                Attrs {
+                    prefer_local: n.get("prefer_local")?.as_bool()?,
+                    parallel: n.get("parallel")?.as_bool()?,
+                    features: n
+                        .get("features")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|f| f.as_str().map(String::from))
+                        .collect(),
+                },
+            ))
+        })
+        .collect()
+}
+
 /// Which pinned expression a set built: its plan is that expression's DAG.
 fn dag_file(set: &str) -> PathBuf {
     let which = if set.contains("-mixed-") {
@@ -559,6 +590,7 @@ impl Set {
             .collect();
         entries.sort();
         let mut pnames: BTreeMap<String, String> = BTreeMap::new();
+        let mut read: BTreeMap<String, Attrs> = BTreeMap::new();
         let mut features: BTreeSet<String> = BTreeSet::new();
         let dag_path = dag_file(&name);
         if let Ok(b) = std::fs::read(&dag_path)
@@ -620,7 +652,7 @@ impl Set {
                 serde_json::from_slice(&std::fs::read(f).map_err(|e| format!("{file}: {e}"))?)
                     .map_err(|e| format!("{file}: {e}"))?;
             let policy = match v.get("settings").and_then(Value::as_array) {
-                Some(all) => Policy::with(all.iter().filter_map(Value::as_str)),
+                Some(all) => Policy::of_settings_record(all.iter().filter_map(Value::as_str)),
                 None => Policy::of_difference_record(
                     v.get("policy").and_then(Value::as_str).unwrap_or("today's"),
                 ),
@@ -668,6 +700,7 @@ impl Set {
                     raced: b("raced"),
                 });
             }
+            read.extend(attrs_read(&v));
             let makespan = jobs.iter().map(|j| j.end).fold(0.0, f64::max);
             let first_round = first_round(&log, &profiles);
             let first_places = first_places(&log, &profiles);
@@ -696,7 +729,12 @@ impl Set {
         runs.sort_by_key(|r| r.round);
         others.sort_by_key(|r| r.round);
         nix_runs.sort_by_key(|r| r.round);
-        let dag = read_dag(&dag_path, &pnames)?;
+        let mut dag = read_dag(&dag_path, &pnames)?;
+        for n in &mut dag {
+            if let Some(a) = read.remove(&n.name) {
+                (n.prefer_local, n.parallel, n.features) = (a.prefer_local, a.parallel, a.features);
+            }
+        }
         let env = std::fs::read_to_string(dir.join("env.txt")).unwrap_or_default();
         Ok(Set {
             name,
@@ -776,6 +814,24 @@ mod tests {
         );
         assert_eq!(p.speed, 0.95);
         assert!(p.platform.can_build("x86_64-linux", &BTreeSet::new()));
+    }
+
+    #[test]
+    fn a_set_s_plan_is_what_its_own_runs_read() {
+        // mixed3 ran with __json read: caddy-cloudflare is parallel and
+        // fluxer preferLocalBuild, which the pinned DAG's attrs miss
+        let set = Set::load("2026-12-12-mixed-mixed3").unwrap();
+        let node = |name: &str| set.dag.iter().find(|n| n.name.starts_with(name)).unwrap();
+        assert!(node("caddy-cloudflare").parallel);
+        assert!(node("fluxer").prefer_local);
+        assert!(!node("cockatrice").parallel);
+        // mixed-1's records carry no plan; its DAG's attrs stand
+        let set = Set::load("2026-12-11-mixed-1").unwrap();
+        assert!(
+            !set.dag
+                .iter()
+                .any(|n| n.name.starts_with("caddy") && n.parallel)
+        );
     }
 
     #[test]

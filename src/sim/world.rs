@@ -65,6 +65,31 @@ pub(super) fn normal(key: u64) -> f64 {
     (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
 }
 
+/// `dag` in the order a fresh salt would give its derivations: a plan's
+/// nodes, and so the scheduler's ties on rank, go by drv path, whose hash
+/// the bench's salt makes new each run, so a replay in one fixed order
+/// (by name) judges a policy on one tie order out of many. From an empty
+/// history every build ties, and which two land on one machine is decided
+/// there. Dependencies still come first.
+pub fn salted(dag: &[DagNode], salt: u64) -> Vec<DagNode> {
+    let key = |n: &DagNode| mix(salt ^ fnv(&n.name));
+    let mut left: Vec<&DagNode> = dag.iter().collect();
+    let mut done: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(dag.len());
+    while !left.is_empty() {
+        let (i, _) = left
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.deps.iter().all(|d| done.contains(d.as_str())))
+            .min_by_key(|(_, n)| key(n))
+            .expect("a DAG has a node whose dependencies are done");
+        let n = left.remove(i);
+        done.insert(&n.name);
+        out.push(n.clone());
+    }
+    out
+}
+
 fn store_path(i: usize, name: &str, what: char) -> String {
     format!("/nix/store/{:0>32}-{name}", format!("{i}{what}"))
 }
@@ -784,5 +809,31 @@ pub fn replay(
         report,
         bases: world.bases,
         names,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_salt_reorders_ties_but_never_puts_a_build_before_its_inputs() {
+        let set = super::super::set::Set::load("2026-12-10-wide-two1").unwrap();
+        let orders: Vec<Vec<String>> = (0..8)
+            .map(|seed| {
+                let dag = salted(&set.dag, seed);
+                let at: BTreeMap<&str, usize> = dag
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| (n.name.as_str(), i))
+                    .collect();
+                for (i, n) in dag.iter().enumerate() {
+                    assert!(n.deps.iter().all(|d| at[d.as_str()] < i), "{}", n.name);
+                }
+                dag.into_iter().map(|n| n.name).collect()
+            })
+            .collect();
+        let distinct: std::collections::BTreeSet<_> = orders.iter().collect();
+        assert!(distinct.len() > 4, "{} orders of 8", distinct.len());
     }
 }

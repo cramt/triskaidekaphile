@@ -67,6 +67,43 @@ pub enum HeadOrder {
     SoonestEnd,
 }
 
+/// A number of cores above zero.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Cores(f64);
+
+impl Cores {
+    pub fn new(x: f64) -> Result<Cores, String> {
+        if x > 0.0 && x.is_finite() {
+            Ok(Cores(x))
+        } else {
+            Err(format!("{x} is not a number of cores above 0"))
+        }
+    }
+
+    pub fn get(self) -> f64 {
+        self.0
+    }
+
+    pub fn milli(self) -> u32 {
+        (self.0 * 1000.0) as u32
+    }
+}
+
+/// How the decisions treat a build nothing has measured: one costed as
+/// the typical build of the history (`cost::Source::Typical`) or a prior,
+/// so that every such build looks the same size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unknown {
+    /// As any other build: crowding counts its charge, and a second run
+    /// may go anywhere.
+    Charge,
+    /// It may be a big build. The placer takes it to use this many cores
+    /// (at most its machine's) when it works out where it goes
+    /// (`place::Placer::crowds`), and it is not hedged onto a machine
+    /// running another such build.
+    Big(Cores),
+}
+
 /// Every decision constant a run reads from here.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Policy {
@@ -125,6 +162,28 @@ pub struct Policy {
     /// cockatrice (781-870 s on luna, 1,060-1,079 s on Callisto) went to
     /// Callisto and ended the run.
     pub head_order: HeadOrder,
+    /// A build nothing has measured may be the longest of the run, and its
+    /// charge is a median that says nothing of that. From an empty history
+    /// mixed3's warm-up put rhystic-tracker, cockatrice and pi-coding-agent
+    /// on luna within 22 s, each charged a core and costed 60 s, then
+    /// hedged a copy of each onto Callisto, and both machines built the two
+    /// long builds for 1,450-1,720 s (1,726.5 s in all; mixed2's warm-up
+    /// 1,436.6 s, Nix 1,248.6).
+    ///
+    /// Big at 4 cores: the long builds of the bench's histories ran at
+    /// 3.5-6.7 cores (cockatrice, rhystic-tracker, caddy-cloudflare), the
+    /// wide set's at up to 2.2. A size and not a share of the machine, so
+    /// a 16-thread saturn takes three before it crowds and luna one; the
+    /// whole machine spreads by probed speed alone, and sent full2's cold
+    /// configure builds to luna's disk (115.6 s against 109.0). Replayed
+    /// from an empty history, ties ordered as a fresh salt orders them,
+    /// against `charge`: mixed2 -23.4%, mixed3 -14.3%, mixed-1 -7.6%,
+    /// wide-today1 -2.6%, two1 -7.9%, full2 -7.7%; three5 +11.5% and set2
+    /// +17.8%, where luna was slower than its probe
+    /// (docs/research/simulator.md, "Builds nothing has measured"). The
+    /// size alone moves mixed by about 1% and is wide's gain; the hedge
+    /// limit alone is most of mixed's (-15.9%, -8.3%) and costs two1 13%.
+    pub unknown: Unknown,
 }
 
 impl Default for Policy {
@@ -141,6 +200,7 @@ impl Default for Policy {
             full_speed_per_core: Factor(1.5),
             max_attempts: 3,
             head_order: HeadOrder::SoonestEnd,
+            unknown: Unknown::Big(Cores(4.0)),
         }
     }
 }
@@ -157,10 +217,11 @@ pub enum Knob {
     FullSpeedPerCore,
     MaxAttempts,
     HeadOrder,
+    UnknownBuilds,
 }
 
 impl Knob {
-    pub const ALL: [Knob; 9] = [
+    pub const ALL: [Knob; 10] = [
         Knob::StragglerFactor,
         Knob::StragglerMinOver,
         Knob::RaceMargin,
@@ -170,6 +231,7 @@ impl Knob {
         Knob::FullSpeedPerCore,
         Knob::MaxAttempts,
         Knob::HeadOrder,
+        Knob::UnknownBuilds,
     ];
 
     pub fn name(self) -> &'static str {
@@ -183,6 +245,7 @@ impl Knob {
             Knob::FullSpeedPerCore => "full_speed_per_core",
             Knob::MaxAttempts => "max_attempts",
             Knob::HeadOrder => "head_order",
+            Knob::UnknownBuilds => "unknown_builds",
         }
     }
 }
@@ -280,6 +343,18 @@ impl Policy {
                     v => return Err(err(format!("{v} is not rank or soonest_end"))),
                 }
             }
+            Knob::UnknownBuilds => {
+                self.unknown =
+                    match v {
+                        "charge" => Unknown::Charge,
+                        v => Unknown::Big(
+                            Cores::new(number(v).map_err(|_| {
+                                err(format!("{v} is not charge or a number of cores"))
+                            })?)
+                            .map_err(err)?,
+                        ),
+                    }
+            }
         }
         Ok(())
     }
@@ -319,6 +394,10 @@ impl Policy {
                 HeadOrder::Rank => "rank".into(),
                 HeadOrder::SoonestEnd => "soonest_end".into(),
             },
+            Knob::UnknownBuilds => match self.unknown {
+                Unknown::Charge => "charge".into(),
+                Unknown::Big(c) => c.get().to_string(),
+            },
         };
         format!("{k}={v}")
     }
@@ -334,12 +413,28 @@ impl Policy {
             .collect()
     }
 
+    /// What a record that lists every knob of its day (`settings`) ran:
+    /// those, on the earlier behaviour of every knob added since.
+    pub fn of_settings_record<'s>(
+        settings: impl IntoIterator<Item = &'s str>,
+    ) -> Result<Policy, String> {
+        let mut p = Policy {
+            unknown: Unknown::Charge,
+            ..Policy::default()
+        };
+        for s in settings {
+            p.set(s)?;
+        }
+        Ok(p)
+    }
+
     /// What a record that lists only what differed from the default (its
     /// `policy`, and no `settings`) ran: those differences on the
     /// defaults of its day, which had no knobs added since.
     pub fn of_difference_record(policy: &str) -> Result<Policy, String> {
         let mut p = Policy {
             head_order: HeadOrder::Rank,
+            unknown: Unknown::Charge,
             ..Policy::default()
         };
         if policy != "today's" {
@@ -394,6 +489,9 @@ impl Policy {
         if self.head_order != d.head_order {
             out.push(self.setting(Knob::HeadOrder));
         }
+        if self.unknown != d.unknown {
+            out.push(self.setting(Knob::UnknownBuilds));
+        }
         if out.is_empty() {
             "today's".into()
         } else {
@@ -421,6 +519,8 @@ mod tests {
         assert!(Policy::with(["straggler_factor=0.5"]).is_err());
         assert!(Policy::with(["max_attempts=0"]).is_err());
         assert!(Policy::with(["full_speed_per_core=nan"]).is_err());
+        assert!(Policy::with(["unknown_builds=0"]).is_err());
+        assert!(Policy::with(["unknown_builds=machine"]).is_err());
     }
 
     #[test]
@@ -442,8 +542,10 @@ mod tests {
                 "hedge_share=off",
                 "head_order=rank",
                 "full_speed_per_core=1",
+                "unknown_builds=charge",
             ])
             .unwrap(),
+            Policy::with(["unknown_builds=2.5"]).unwrap(),
             Policy::with(["hedge_margin=2", "straggler_min_over=12.5"]).unwrap(),
         ] {
             let s = p.settings();
@@ -461,5 +563,23 @@ mod tests {
         assert_eq!(p.head_order, HeadOrder::Rank);
         let p = Policy::of_difference_record("full_speed_per_core=1 hedge_share=off").unwrap();
         assert_eq!((p.head_order, p.hedge), (HeadOrder::Rank, None));
+        assert_eq!(p.unknown, Unknown::Charge);
+    }
+
+    #[test]
+    fn a_record_of_settings_ran_without_the_knobs_added_since() {
+        // mixed3's records list every knob up to head_order
+        let mixed3 = Policy::default()
+            .settings()
+            .into_iter()
+            .filter(|s| !s.starts_with("unknown_builds="))
+            .collect::<Vec<_>>();
+        let p = Policy::of_settings_record(mixed3.iter().map(String::as_str)).unwrap();
+        assert_eq!(p.unknown, Unknown::Charge);
+        let s = Policy::default().settings();
+        assert_eq!(
+            Policy::of_settings_record(s.iter().map(String::as_str)).unwrap(),
+            Policy::default()
+        );
     }
 }
