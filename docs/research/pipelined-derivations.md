@@ -188,6 +188,33 @@ Do 1 first: it says how much shorter the critical path gets on real crate
 graphs. If that is large, 2 removes the duplicated frontend work, and the
 same machinery serves every other staged build.
 
+## Upstream state (checked 2026-12-13)
+
+Nix already has half of this, and the other half is wanted:
+
+- `builder-rpc-v0` (https://github.com/NixOS/nix/pull/15793, merged
+  2026-07-21): a derivation that lists it in `requiredSystemFeatures`
+  gets a restricted daemon socket and submits its outputs one by one
+  with `nix store add` / `nix store submit-output`. Content-addressed
+  only, and the builder needs Nix (or the daemon protocol) in its
+  closure. Its manual entry names pipelining as the payoff: "Nix doesn't
+  yet implement this, but it could and should." Determinate Nix 3.24.5,
+  which luna and Callisto run, doesn't have it.
+- https://github.com/NixOS/nix/issues/15810 (open): a builder-rpc with no
+  client code in the closure, since stdenv's bootstrap can't depend on
+  Nix. One candidate is a line protocol over a pipe
+  (`echo submit-output /nix/store/...-hello out > $NIX_DAEMON_PIPE`),
+  which is close to our `$NIX_PIPELINE_FD`.
+- The Dynamic Derivations working group (RFC 92) on Discourse is where
+  this is discussed.
+
+So no new RFC: what upstream lacks is a scheduler that starts dependents
+on early outputs, input-addressed early outputs, a bootstrap-free
+builder side, and numbers. The route is #15810 and the working group,
+with a working implementation and a measured crate graph, once we have
+both. The contract above stays as is for our patched daemon; its line
+protocol should move toward whatever #15810 settles on.
+
 ## Prior art to read before building
 
 - cargo's pipelining (on by default since Rust 1.38) and the
