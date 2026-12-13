@@ -117,6 +117,51 @@ build, and the two backends give different `.drv` hashes, so detecting
 it would make the same expression evaluate differently depending on the
 machine evaluating it, and caches would miss between them.
 
+## The contract (fixed 2026-12-13; the daemon patch, the library and tk build against it)
+
+**Declaring.** A derivation is pipelined when its environment (or its
+structured attrs' `__json`) has `__pipeline = true` (the string `"1"` in
+a plain environment). Nothing else about it changes: it declares its
+outputs as any multi-output derivation does.
+
+**Builder to daemon.** A daemon that supports pipelining gives a
+pipelined build an inherited, connected stream socket whose fd number is
+in `$NIX_PIPELINE_FD`. To publish an output, the builder writes the
+output's name and a newline and reads one line back:
+
+- `ok` once the output is registered: it is in the store, read-only,
+  its references scanned and its path valid. From then on the builder
+  must not touch it, and with a sandbox it is no longer at its path
+  inside the build.
+- `error: <message>` when the daemon refuses, and the build then fails
+  with that message. The daemon refuses an output that isn't declared,
+  one already published, a path the builder hasn't written, and an
+  output that references an output of the same derivation not yet
+  published (a reference to itself is fine).
+
+`pipeline-publish NAME` does that exchange, and does nothing when
+`$NIX_PIPELINE_FD` is unset, so the same builder runs on a stock daemon.
+An output that was never published is registered at the end as today.
+If the build fails, every output published before the failure stays
+valid; the rest never appear.
+
+**Daemon to client.** A client that negotiates the protocol feature
+`pipelined-outputs` (as it negotiates `stringly-results`, which this
+needs) gets one `STDERR_RESULT_STRINGLY` field per published output,
+during the build op's log stream, before the op's reply:
+
+    key:   nix.build.output-published
+    value: {"drvPath":"/nix/store/...-foo.drv","output":"meta","outPath":"/nix/store/...-foo-meta"}
+
+A client that didn't negotiate it gets none, so an unpatched tk sees
+today's behaviour. A `nix-daemon --stdio` proxy (ssh-ng) that is itself
+patched negotiates the feature with the daemon behind it and forwards
+the field. The final `nix.build.result` still lists every output.
+
+Scope of the first version: input-addressed outputs on Linux builds. A
+content-addressed or impure output named on the socket is refused with
+an error, never silently deferred.
+
 ## What it needs from us
 
 Registering one output while the builder still runs is something the
