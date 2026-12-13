@@ -26,7 +26,8 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::executor::{Executor, FastQuery, Query};
-use crate::plan::{Class, Node, NodeId, Plan, PlanError, StoreQuery};
+use crate::pipeline::Reads;
+use crate::plan::{Class, Dep, Node, NodeId, Plan, PlanError, StoreQuery};
 use crate::store::drv::Derivation;
 use crate::store::path::{DrvPath, OutputName, StorePath};
 use crate::worker::{Connection, Substitutable};
@@ -342,8 +343,8 @@ impl Planner {
             Wanted::These(o) => o.clone(),
         };
         self.resolve(vec![d.clone()], q)?;
-        let ids = self.want_outputs(d, &outs, q)?;
-        self.roots.extend(ids);
+        let deps = self.want_outputs(d, &outs, q)?;
+        self.roots.extend(deps.iter().map(|d| d.node));
         for o in &outs {
             let p = self.drvs[d]
                 .outputs
@@ -494,7 +495,7 @@ impl Planner {
         d: &DrvPath,
         outs: &BTreeSet<OutputName>,
         q: &mut Q,
-    ) -> Planned<Vec<NodeId>, Q::Error> {
+    ) -> Planned<Vec<Dep>, Q::Error> {
         // A derivation was decided on all its outputs, a consumer wants
         // some: if those are valid, a build started on a bet is not needed
         // for them, and is dropped at the end unless something else is.
@@ -510,8 +511,11 @@ impl Planner {
         match self.status[d] {
             Status::Valid => Ok(Vec::new()),
             Status::Unknown => unreachable!("{d} is wanted before it was resolved"),
-            Status::Run(id) => Ok(vec![id]),
-            Status::Held => Ok(vec![self.run(d, q)?]),
+            Status::Run(id) => Ok(vec![self.reading(id, outs)]),
+            Status::Held => {
+                let id = self.run(d, q)?;
+                Ok(vec![self.reading(id, outs)])
+            }
             Status::Cached => {
                 let mut ids = Vec::new();
                 for o in outs {
@@ -521,11 +525,19 @@ impl Planner {
                         .ok_or_else(|| PlanError::NoSuchOutput(d.clone(), o.clone()))?
                         .clone();
                     if !self.valid.contains(&p) {
-                        ids.push(self.substitute(&p, q)?);
+                        ids.push(Dep::whole(self.substitute(&p, q)?));
                     }
                 }
                 Ok(ids)
             }
+        }
+    }
+
+    /// An edge to the job `id`, which a consumer needs `outs` of.
+    fn reading(&self, id: NodeId, outs: &BTreeSet<OutputName>) -> Dep {
+        Dep {
+            node: id,
+            reads: Reads::of(self.plan.node(id).outputs.as_ref(), outs),
         }
     }
 
@@ -541,8 +553,7 @@ impl Planner {
         for (i, outs) in &inputs {
             deps.extend(self.want_outputs(i, outs, q)?);
         }
-        deps.sort_unstable();
-        deps.dedup();
+        let deps = crate::plan::merged(deps);
         let drv = &self.drvs[d];
         let wanted = drv.outputs.names();
         let class = if drv.is_fixed_output() {
@@ -634,7 +645,7 @@ impl Planner {
         while let Some(n) = todo.pop() {
             if !needed[n.ix()] {
                 needed[n.ix()] = true;
-                todo.extend(self.plan.node(n).deps.iter().copied());
+                todo.extend(self.plan.node(n).deps.iter().map(|d| d.node));
             }
         }
         (0..self.plan.nodes.len())
@@ -1283,8 +1294,8 @@ mod tests {
         assert_eq!(names(&first), ["glibc", "gcc", "a"], "references first");
         assert_eq!(names(&second), ["b"]);
         assert_eq!(second.first, 3);
-        assert_eq!(first.nodes[1].deps, [NodeId(0)]);
-        assert_eq!(second.nodes[0].deps, [NodeId(1)]);
+        assert_eq!(first.nodes[1].deps, [Dep::whole(NodeId(0))]);
+        assert_eq!(second.nodes[0].deps, [Dep::whole(NodeId(1))]);
     }
 
     #[test]

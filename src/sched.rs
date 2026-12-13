@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use crate::cost::{Estimate, Lane, Resources};
-use crate::plan::{NodeId, Plan};
+use crate::plan::{Dep, NodeId, Plan};
 
 /// An index into the executor table. Only `Scheduler::new` hands them out,
 /// one per executor it was given.
@@ -150,7 +150,7 @@ pub struct Admission {
 pub struct Scheduler {
     state: Vec<State>,
     rank: Vec<Duration>,
-    deps_of: Vec<Vec<NodeId>>,
+    deps_of: Vec<Vec<Dep>>,
     dependents_of: Vec<Vec<NodeId>>,
     /// Builds: the jobs whose readiness turns into cpu work.
     is_build: Vec<bool>,
@@ -214,7 +214,7 @@ impl Scheduler {
         self.state[n.ix()]
     }
 
-    pub fn deps(&self, n: NodeId) -> &[NodeId] {
+    pub fn deps(&self, n: NodeId) -> &[Dep] {
         &self.deps_of[n.ix()]
     }
 
@@ -385,14 +385,14 @@ impl Scheduler {
             self.deps_of.push(n.deps.clone());
             self.dependents_of.push(Vec::new());
             for d in &n.deps {
-                self.dependents_of[d.ix()].push(id);
+                self.dependents_of[d.node.ix()].push(id);
             }
             self.is_build
                 .push(matches!(n.class, crate::plan::Class::Build { .. }));
             self.runs.push(Vec::new());
             let broken = n.deps.iter().any(|d| {
                 matches!(
-                    self.state[d.ix()],
+                    self.state[d.node.ix()],
                     State::Done(Outcome::Failed | Outcome::Skipped | Outcome::Unwanted)
                 )
             });
@@ -582,7 +582,7 @@ impl Scheduler {
         self.ready.remove(&(Reverse(self.rank[n.ix()]), n));
         let waiting = self.deps_of[n.ix()]
             .iter()
-            .filter(|d| self.state[d.ix()] != State::Done(Outcome::Succeeded))
+            .filter(|d| self.state[d.node.ix()] != State::Done(Outcome::Succeeded))
             .count() as u32;
         if waiting == 0 {
             self.state[n.ix()] = State::Ready;
@@ -691,14 +691,15 @@ mod tests {
                     features: Default::default(),
                     parallel: false,
                     prefer_local: false,
-                    deps: deps.iter().map(|&d| NodeId(d as u32)).collect(),
+                    outputs: None,
+                    deps: deps.iter().map(|&d| Dep::whole(NodeId(d as u32))).collect(),
                     dependents: vec![],
                 }
             })
             .collect();
         for i in 0..nodes.len() {
             for d in nodes[i].deps.clone() {
-                nodes[d.ix()].dependents.push(NodeId(i as u32));
+                nodes[d.node.ix()].dependents.push(NodeId(i as u32));
             }
         }
         Plan {

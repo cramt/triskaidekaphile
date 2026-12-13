@@ -126,7 +126,7 @@ impl PlanRecord {
                     features: n.features.iter().cloned().collect(),
                     parallel: n.parallel,
                     prefer_local: n.prefer_local,
-                    deps: n.deps.iter().map(|d| d.0).collect(),
+                    deps: n.deps.iter().map(|d| d.node.0).collect(),
                     download_bytes,
                     nar_bytes,
                     file_bytes,

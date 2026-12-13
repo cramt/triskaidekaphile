@@ -18,7 +18,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::store::drv::Derivation;
+use crate::pipeline::{Declared, Reads};
+use crate::store::drv::{Derivation, Outputs};
 use crate::store::path::{DrvPath, OutputName, StorePath, pname_of};
 use crate::store::shape::{Role, Shape};
 use crate::worker::Substitutable;
@@ -97,6 +98,36 @@ impl NodeId {
     }
 }
 
+/// An edge: what of `node` must be in a store before the job that has
+/// this edge can run there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Dep {
+    pub node: NodeId,
+    pub reads: Reads,
+}
+
+impl Dep {
+    pub fn whole(node: NodeId) -> Dep {
+        Dep {
+            node,
+            reads: Reads::Whole,
+        }
+    }
+}
+
+/// `deps` with each node once, its reads joined, in node order.
+pub fn merged(mut deps: Vec<Dep>) -> Vec<Dep> {
+    deps.sort_unstable();
+    let mut out: Vec<Dep> = Vec::with_capacity(deps.len());
+    for d in deps {
+        match out.last_mut() {
+            Some(last) if last.node == d.node => last.reads = last.reads.and(d.reads),
+            _ => out.push(d),
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone)]
 pub struct Node {
     pub class: Class,
@@ -112,14 +143,24 @@ pub struct Node {
     pub features: BTreeSet<String>,
     pub parallel: bool,
     pub prefer_local: bool,
-    /// Nodes whose outputs must be valid before this one runs.
-    pub deps: Vec<NodeId>,
+    /// A build's outputs, any of which it may publish before it ends
+    /// (`crate::pipeline`). `None` for a node whose outputs come only at its
+    /// end: a fetch (fixed-output), a substitute, a prefetch.
+    pub outputs: Option<Declared>,
+    /// What of which nodes must be valid before this one runs.
+    pub deps: Vec<Dep>,
     pub dependents: Vec<NodeId>,
 }
 
 impl Node {
     /// A fetch or build of `drv`.
-    pub fn run(class: Class, drv: &Derivation, deps: Vec<NodeId>) -> Node {
+    pub fn run(class: Class, drv: &Derivation, deps: Vec<Dep>) -> Node {
+        let outputs = match (&class, &drv.outputs) {
+            (Class::Build { .. }, Outputs::InputAddressed(m)) => {
+                Declared::new(&m.keys().cloned().collect())
+            }
+            _ => None,
+        };
         Node {
             class,
             pname: drv.pname.clone(),
@@ -129,6 +170,7 @@ impl Node {
             features: drv.required_features.clone(),
             parallel: drv.parallel,
             prefer_local: drv.prefer_local,
+            outputs,
             deps,
             dependents: Vec::new(),
         }
@@ -150,7 +192,8 @@ impl Node {
             features: Default::default(),
             parallel: false,
             prefer_local: false,
-            deps,
+            outputs: None,
+            deps: deps.into_iter().map(Dep::whole).collect(),
             dependents: Vec::new(),
         }
     }
@@ -189,21 +232,38 @@ impl Plan {
     pub fn append(&mut self, mut n: Node) -> NodeId {
         let id = NodeId(self.nodes.len() as u32);
         assert!(
-            n.deps.iter().all(|d| *d < id),
+            n.deps.iter().all(|d| d.node < id),
             "{} depends on a node not in the plan",
             n.class.name()
         );
+        for d in &n.deps {
+            self.check_reads(d);
+        }
         n.dependents.clear();
-        for &d in &n.deps {
-            self.nodes[d.ix()].dependents.push(id);
+        for d in &n.deps {
+            self.nodes[d.node.ix()].dependents.push(id);
         }
         self.nodes.push(n);
         id
     }
 
-    fn edge(&mut self, from: NodeId, to: NodeId) {
-        self.nodes[from.ix()].deps.push(to);
+    fn edge(&mut self, from: NodeId, to: NodeId, reads: Reads) {
+        let d = Dep { node: to, reads };
+        self.check_reads(&d);
+        self.nodes[from.ix()].deps.push(d);
         self.nodes[to.ix()].dependents.push(from);
+    }
+
+    /// An edge reads some outputs only of a node that may publish them.
+    fn check_reads(&self, d: &Dep) {
+        if let Reads::Outputs(s) = d.reads {
+            let outputs = self.nodes[d.node.ix()].outputs.as_ref();
+            assert!(
+                outputs.is_some_and(|o| o.all().covers(s)),
+                "an edge reads outputs {} does not publish",
+                self.nodes[d.node.ix()].class.name()
+            );
+        }
     }
 }
 
@@ -351,7 +411,7 @@ pub fn plan<Q: StoreQuery>(
     for (path, s) in &info {
         for r in s.references.iter().filter(|r| *r != path) {
             if let Some(&dep) = sub_node.get(r) {
-                out.edge(sub_node[path], dep);
+                out.edge(sub_node[path], dep, Reads::Whole);
             }
         }
     }
@@ -362,12 +422,15 @@ pub fn plan<Q: StoreQuery>(
         };
         for (input, outs) in &drvs[*d].input_drvs {
             match decided.get(input) {
-                Some(Decision::Run(dep)) => out.edge(*id, *dep),
+                Some(Decision::Run(dep)) => {
+                    let reads = Reads::of(out.nodes[dep.ix()].outputs.as_ref(), outs);
+                    out.edge(*id, *dep, reads)
+                }
                 Some(Decision::Substitute) => {
                     for o in outs {
                         let p = drvs[input].outputs.path(o).expect("checked in the walk");
                         if let Some(&dep) = sub_node.get(p) {
-                            out.edge(*id, dep);
+                            out.edge(*id, dep, Reads::Whole);
                         }
                     }
                 }
@@ -449,7 +512,11 @@ pub fn worth_prefetching(
     let mut chosen = BTreeMap::new();
     while let Some(i) = todo.pop() {
         let node = &plan.nodes[i];
-        let r = node.deps.iter().map(|d| finish[d.ix()]).fold(0.0, f64::max);
+        let r = node
+            .deps
+            .iter()
+            .map(|d| finish[d.node.ix()])
+            .fold(0.0, f64::max);
         if let Class::Substitute {
             path,
             download_bytes,
@@ -512,10 +579,11 @@ pub fn add_prefetches(plan: &mut Plan, file_bytes: &BTreeMap<StorePath, u64>) ->
             features: Default::default(),
             parallel: false,
             prefer_local: false,
+            outputs: None,
             deps: Vec::new(),
             dependents: Vec::new(),
         });
-        plan.edge(NodeId(i as u32), fetch);
+        plan.edge(NodeId(i as u32), fetch, Reads::Whole);
         added += 1;
     }
     added
@@ -524,7 +592,6 @@ pub fn add_prefetches(plan: &mut Plan, file_bytes: &BTreeMap<StorePath, u64>) ->
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::store::drv::Outputs;
 
     /// A store that answers from sets.
     #[derive(Default)]
@@ -694,7 +761,7 @@ pub(crate) mod tests {
         assert_eq!(label(&p, "libc-valid"), None);
         let gcc_node = find(&p, "gcc").unwrap();
         assert_eq!(gcc_node.deps.len(), 1, "glibc, not itself");
-        assert_eq!(p.node(gcc_node.deps[0]).class.name(), "glibc");
+        assert_eq!(p.node(gcc_node.deps[0].node).class.name(), "glibc");
     }
 
     #[test]
@@ -724,7 +791,7 @@ pub(crate) mod tests {
         let deps: Vec<&str> = import
             .deps
             .iter()
-            .map(|d| p.node(*d).class.label())
+            .map(|d| p.node(d.node).class.label())
             .collect();
         assert_eq!(import.class.name(), "gcc");
         assert!(
@@ -775,6 +842,45 @@ pub(crate) mod tests {
         assert_eq!(names, ["rustc"]);
         // a slow unpack makes even rustc better streamed
         assert!(worth_prefetching(&p, &all, 1.0, 0.1).is_empty());
+    }
+
+    #[test]
+    fn an_edge_between_builds_reads_the_outputs_its_consumer_names() {
+        // lib has `meta` and `out`; app reads only `meta`, as a crate's
+        // compile reads only its dependencies' metadata; a fetch is whole
+        let mut g = Graph::default();
+        let src = g.add("src.tar.gz", true, &[]);
+        let lib = g.add("lib", false, &[&src]);
+        let meta = StorePath::parse(&format!("/nix/store/{}-lib-meta", hash(77))).unwrap();
+        let d = g.drvs.get_mut(&lib).unwrap();
+        let Outputs::InputAddressed(m) = &mut d.outputs else {
+            unreachable!()
+        };
+        m.insert(OutputName::new("meta").unwrap(), meta);
+        let app = g.add("app", false, &[&lib]);
+        let reads = BTreeSet::from([OutputName::new("meta").unwrap()]);
+        g.drvs
+            .get_mut(&app)
+            .unwrap()
+            .input_drvs
+            .insert(lib.clone(), reads.clone());
+        let p = plan(
+            &g.drvs,
+            std::slice::from_ref(&app),
+            &mut FakeStore::default(),
+        )
+        .unwrap();
+        let (lib_n, app_n) = (find(&p, "lib").unwrap(), find(&p, "app").unwrap());
+        let declared = lib_n.outputs.as_ref().unwrap();
+        assert_eq!(declared.len(), 2);
+        assert_eq!(app_n.deps[0].reads, Reads::of(Some(declared), &reads));
+        assert_ne!(app_n.deps[0].reads, Reads::Outputs(declared.all()));
+        assert_eq!(
+            lib_n.deps[0].reads,
+            Reads::Whole,
+            "a fetch has no outputs early"
+        );
+        assert!(find(&p, "src.tar.gz").unwrap().outputs.is_none());
     }
 
     #[test]

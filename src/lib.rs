@@ -12,6 +12,7 @@ pub mod fleet;
 pub mod history;
 pub mod load;
 pub mod machines;
+pub mod pipeline;
 pub mod place;
 pub mod plan;
 pub mod policy;

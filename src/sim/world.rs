@@ -11,7 +11,7 @@ use crate::drive::{self, Done, Feed, Inputs, JobError, Launch, Ran, Report, Worl
 use crate::executor::{Answer, Profile};
 use crate::history::History;
 use crate::load::Reading;
-use crate::plan::{Class, Node, NodeId, Plan};
+use crate::plan::{Class, Dep, Node, NodeId, Plan};
 use crate::policy::{Factor, Policy};
 use crate::sched::ExecutorId;
 use crate::stage::{Holdings, Staged};
@@ -161,7 +161,7 @@ pub fn plan_of(dag: &[DagNode], start: Option<&Start>) -> (Plan, BTreeMap<DrvPat
                 wanted: BTreeSet::from([OutputName::out()]),
             },
             &d,
-            deps.iter().map(|&d| NodeId(d as u32)).collect(),
+            deps.iter().map(|&d| Dep::whole(NodeId(d as u32))).collect(),
         );
         node.dependents = Vec::new();
         plan.append(node);

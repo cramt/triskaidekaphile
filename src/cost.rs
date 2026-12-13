@@ -515,6 +515,7 @@ pub fn ranks(plan: &Plan, duration: impl Fn(NodeId) -> Duration) -> Vec<Duration
             .unwrap_or_default();
         rank[i] = after + duration(NodeId(i as u32));
         for d in &node.deps {
+            let d = d.node;
             left[d.ix()] -= 1;
             if left[d.ix()] == 0 {
                 todo.push(d.ix());

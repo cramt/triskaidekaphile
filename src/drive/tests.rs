@@ -102,7 +102,9 @@ fn node(i: usize, s: &Spec, all: &[Spec]) -> Node {
             K::Fetch => Class::Fetch { drv, wanted },
         },
         &derivation(i, s, all),
-        deps.iter().map(|&d| NodeId(d as u32)).collect(),
+        deps.iter()
+            .map(|&d| crate::plan::Dep::whole(NodeId(d as u32)))
+            .collect(),
     );
     n.dependents = Vec::new();
     n

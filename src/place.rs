@@ -621,6 +621,7 @@ mod tests {
                 features: Default::default(),
                 parallel: false,
                 prefer_local: false,
+                outputs: None,
                 deps: vec![],
                 dependents: vec![],
             }],
@@ -1020,6 +1021,40 @@ mod tests {
             &inputs,
             vec![vec![], vec![]],
         );
+        assert_eq!(p.place(NodeId(0), &v), Placement::Nowhere);
+    }
+
+    #[test]
+    fn a_pipelined_build_goes_only_where_the_daemon_takes_builder_rpc() {
+        // The native pipelined backend requires `builder-rpc-v0`, which a
+        // daemon offers in its `system-features` (the pipelining contract);
+        // home's daemon is as bound by it as any other.
+        let (mut plan, mut execs, history) = (one_build(), executors(), History::default());
+        plan.nodes[0].features.insert("builder-rpc-v0".into());
+        execs[1].platform =
+            crate::executor::Platform::new(&["x86_64-linux"], &["builder-rpc-v0", "kvm"]);
+        let holdings = Mutex::new(Holdings::new(2));
+        let paths = Arc::new(BTreeSet::new());
+        let inputs = move |_| NodeInputs {
+            paths: paths.clone(),
+        };
+        let subs = BTreeMap::new();
+        let mut v = views(0);
+        let p = placer(
+            &plan,
+            &execs,
+            &history,
+            &holdings,
+            &subs,
+            &inputs,
+            vec![vec![], vec![]],
+        );
+        // home is idle and first, which wins a tie, but its daemon is stock
+        assert!(matches!(
+            p.place(NodeId(0), &v),
+            Placement::Run { on, .. } if on == ExecutorId::from_ix(1)
+        ));
+        v[1].health = Health::Away;
         assert_eq!(p.place(NodeId(0), &v), Placement::Nowhere);
     }
 
