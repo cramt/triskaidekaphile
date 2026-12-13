@@ -1324,6 +1324,182 @@ the rebuilt set it gains with no loss and loses up to 2.9% with one. The
 default stays at 1.5. With races and hedges off as well, it is 3.1%
 slower on `mixed2` and 4.1% slower on `mixed-1` at 1.25, so those stay.
 
+#### Builds nothing has measured
+
+From an empty history, mixed3's warm-up put rhystic-tracker, cockatrice
+and pi-coding-agent on luna within 22 s. It then hedged a copy of each
+onto Callisto, so both machines built the same two long builds for
+1,450-1,720 s (1,726.5 s in all). mixed2's warm-up did the same (1,436.6
+s), where Nix, which knows nothing either, split them (1,248.6 s). This is
+also what a genuinely new big package looks like in daily use.
+
+Why it happens:
+
+- **Every unknown build looks the same.** A build history has never seen
+  costs `History::typical_build`, or a 60 s prior before three builds
+  have finished. Each is charged about a core.
+- **Luna looks empty.** Luna probes 1.6x Callisto's speed, and six
+  one-core builds fit under its knee (1.5 charged cores per physical
+  core), so it takes them all.
+- **Everything is the head.** All unknown builds tie on rank, so every
+  one is within `hedge_share` of the top. Each is hedged as soon as
+  Callisto has room.
+
+**Reproduced.** `sim SET --cold` replays the warm-up from an empty
+history. Two fixes to the simulator came first:
+
+- **The set's own attrs.** The pinned DAGs had what triskaidekaphile read
+  before `__json` was opened, so the replays charged caddy-cloudflare as
+  serial where mixed3 gave it every core (`8abdeea`).
+- **Ties in salted order.** Ties went in one fixed order by name. A real
+  run's order follows its drv hashes, which the bench's salt makes new
+  each run, so each seed now gets a fresh salt's order (`6e80dd9`).
+
+The P10 and question 1 tables above are from before both fixes.
+
+| warm-up | real | sim, today's before this change | second runs | long builds on one machine |
+|---|---|---|---|---|
+| mixed2 | 1,436.6 | 1,485.2 (1,408.5-1,562.0) | 6 | 49 of 50 replays |
+| mixed3 | 1,726.5 | 1,296.4 (1,100.8-1,673.3) | 6 | 50 of 50 |
+
+The sim shows both the stacking and the hedging. mixed3's real run is
+above its p95. It hedged five copies onto Callisto at 45-117 s:
+cockatrice, rhystic-tracker and pi-coding-agent, and two of the Go
+providers. Why the replays don't reach 1,726.5 s is not established.
+
+**What the derivation says doesn't separate them.** Neither long build is
+`enableParallelBuilding`, read either way. The ones that are parallel are
+the Go providers and caddy (27-328 s). The inputs' size doesn't separate
+them either:
+
+- rhystic-tracker's inputs are 1.10 GB in 4,724 paths, and cockatrice's
+  0.16 GB in 4,454.
+- agent-browser has 4,723 paths and builds in 5 s; fluxer has 0.68 GB and
+  builds in 2 s.
+- No set has a role step (the cold-build prior, above).
+
+**What was tried.** Each idea is paired against today's code before this
+change (`unknown_builds=charge`) over 50 salted seeds. A median is given
+where an idea was dropped before it was paired.
+
+| idea | what it did |
+|---|---|
+| an unknown build crowds as the whole machine | count-balances by probed speed, whatever the machine's size: mixed2 1,475.0, mixed3 1,285.1 (no gain), full2 115.6 against 109.0. full2 sent its configure builds to luna's disk |
+| ...as half a machine's physical cores | the same on two 4-core machines; on saturn (8 cores) full2 134.9 |
+| ...as a fixed number of cores | 3-4 cores is best. A size, not a share, so a 16-thread machine takes more before it crowds |
+| charge it those cores too, so fewer start at once | wide gets worse (wide-today1 265.5, two1 211.3, full2 121.5) |
+| no second run of an unknown build onto a machine running another | mixed's gain, but wide-set2 +74.9%: its luna made 30 s builds take 300 (gnused 2,073 s for real), and Callisto's races were the rescue |
+| move it rather than copy it | mixed a few % better, wide-today1 254.5 and full2 142.0: short builds lose their work |
+| no hedge where more builds tie at the top than there are machines | mixed -1% |
+
+**The rule** (`unknown_builds=4`, the default; `charge` is the old
+behaviour):
+
+1. A build nothing has measured is taken to use 4 cores, at most its
+   machine's, when the placer works out crowding for where it goes
+   (`Placer::crowds`). Its charge, which admits it, stays the same. The
+   long builds of these histories ran at 3.5-6.7 cores (cockatrice,
+   rhystic-tracker, caddy-cloudflare); the wide set's at up to 2.2.
+2. It is not hedged onto a machine running another such build. Straggler
+   races, on their stricter margin, are left alone.
+3. A race or hedge is costed at its charge (`place::Nth`). With the size
+   on the copy too, the critical-path scenario (`src/drive/tests.rs`) held
+   `c` on a machine 4x slower than its speed until 146 s instead of 36 s.
+   wide-set2 went from +33.6% to +17.8%, three5 from +13.1% to +11.5%.
+   With it, no golden log moves.
+
+**Its parts**, paired against `charge`:
+
+| | mixed2 | mixed3 | mixed-1 | wide-today1 | two1 | full2 | three5 | set2 |
+|---|---|---|---|---|---|---|---|---|
+| size only | -0.4% | -0.3% | -1.1% | -2.2% | -7.3% | -7.4% | +9.2% | -1.6% |
+| hedge limit only | -15.9% | -8.3% | +3.1% | -0.5% | +13.1% | 0.0% | 0.0% | +32.4% |
+| both (the rule) | -23.4% | -14.3% | -7.6% | -2.6% | -7.9% | -7.7% | +11.5% | +17.8% |
+
+The size spreads unknown builds before they crowd, which is wide's gain.
+The limit keeps a copy of one long build off the machine that has the
+other. Each part alone misses the other's sets.
+
+**Cold, every warm-up that replays** (50 salted seeds, credit 1):
+
+| set | `charge` | the rule | paired [95%] |
+|---|---|---|---|
+| mixed2 | 1,485.2 (1,408.5-1,562.0) | **1,128.2 (868.9-1,426.9)** | -23.4% [-26.6, -20.2] |
+| mixed3 | 1,296.4 (1,100.8-1,673.3) | **1,151.9 (851.0-1,570.2)** | -14.3% [-17.9, -10.6] |
+| mixed-1 | 1,846.2 (1,557.6-2,235.1) | 1,661.6 (1,371.1-2,199.6) | -7.6% [-11.2, -3.7] |
+| wide-today1 | 248.3 (221.8-276.3) | 235.6 (214.7-268.7) | -2.6% [-4.6, -0.5] |
+| two1 | 197.5 (182.0-216.6) | 178.3 (159.9-211.7) | -7.9% [-10.5, -5.2] |
+| full1 | 112.9 (105.9-131.0) | 101.5 (95.1-126.6) | -8.8% [-11.0, -6.4] |
+| full2 | 109.0 (101.3-116.5) | 99.1 (92.3-119.4) | -7.7% [-9.7, -5.6] |
+| crowd2 | 218.7 (203.8-248.9) | 191.8 (177.0-208.2) | -13.1% [-14.8, -11.3] |
+| prio1 | 228.9 (205.9-256.4) | 198.3 (175.9-237.6) | -13.3% [-15.6, -11.0] |
+| roots1 | 220.1 (209.1-234.9) | 192.7 (175.2-214.0) | -12.6% [-14.3, -11.0] |
+| three1 | 115.1 (106.0-127.4) | 108.4 (99.5-126.3) | -5.1% [-7.3, -2.7] |
+| three2 | 111.7 (98.5-136.5) | 105.2 (88.8-130.3) | -5.3% [-9.3, -1.1] |
+| three3 | 111.4 (104.9-118.6) | 104.6 (94.5-124.2) | -4.9% [-7.1, -2.5] |
+| three4 | 105.4 (98.2-113.2) | 95.5 (87.8-109.6) | -7.7% [-9.9, -5.3] |
+| three5 | 120.2 (109.9-149.7) | 141.8 (104.2-184.4) | **+11.5% [6.4, 16.8]** |
+| three6 | 112.5 (107.6-118.7) | 103.0 (99.1-118.0) | -7.6% [-8.7, -6.3] |
+| crowd1 | 233.9 (223.2-245.6) | 213.0 (195.4-244.3) | -8.5% [-10.5, -6.6] |
+| peer1 | 232.2 (220.6-245.7) | 208.4 (191.5-226.1) | -10.1% [-12.1, -8.0] |
+| race1 | 215.8 (207.9-222.2) | 188.6 (176.6-201.2) | -12.2% [-13.3, -11.0] |
+| ram2 | 333.0 (301.2-396.3) | 327.0 (255.8-463.7) | +0.5% [-4.6, 5.7] |
+| ram3 | 217.8 (204.4-233.6) | 189.2 (172.6-203.8) | -14.1% [-15.4, -12.8] |
+| set2 | 327.1 (316.0-332.4) | 351.3 (333.3-509.2) | **+17.8% [13.5, 22.5]** |
+
+- **mixed.** Second runs go from a median 6 to 1. The stopped copies'
+  cpu-seconds go from 15,090 to 3,081 (mixed2) and from 13,734 to 5,089
+  (mixed3).
+- **Where the long builds land.** mixed2's two long builds each win on a
+  machine of their own in 41 of 45 replays, against 1 of 50; mixed3's in
+  28 of 35, against 0 of 50. In the other 5 and 15 replays, one build alone
+  is over half the run.
+- **The two sets that lose are the two where luna was slower than its
+  probe.** set2 is the luna disk that took gnused 2,073 s; its loss is the
+  hedge limit (the size alone is -1.6%). three5 is the set where leaves
+  sent to luna took 2-3x; its loss is the size (+9.2% alone), which
+  spreads to luna by its probe.
+
+**Warm rounds**, paired against `charge`, every start's seeds:
+
+| | credit 1 | credit 1.25 |
+|---|---|---|
+| mixed2, 6 saved starts | 0.0% (median 932.4 s both) | 0.0% |
+| mixed3, 6 saved starts | 0.0% | 0.0% |
+| wide-today1, 5 saved starts | 0.0% | 0.0% |
+| mixed-1 (histories rebuilt from a cold warm-up) | +0.2% [-2.0, 2.5] | +0.3% [-1.4, 2.0] |
+| two1 (rebuilt) | +0.4% [-1.0, 1.8] | -1.0% [-2.2, 0.3] |
+| full2 (rebuilt) | -3.2% [-3.9, -2.4] | +0.2% [-0.6, 0.9] |
+
+From a saved history every build is measured, and no decision changes.
+
+**At credit 1.25**, cold: mixed2 -25.6%, mixed3 -14.3%, two1 -7.6%, full2
+-2.9%, wide-today1 -1.1% [-2.7, 0.7], and mixed-1 **+5.2% [1.2, 9.8]**.
+
+**With Callisto lost** (`--lose 1`, medians at 25 / 50 / 75% of each
+replay):
+
+| | `charge` | the rule |
+|---|---|---|
+| mixed2, cold | 1,485.2 / 1,485.2 / 1,485.2 | 1,459.7 / 1,453.4 / 1,455.1 |
+| mixed3, cold | 1,296.4 / 1,296.4 / 1,296.4 | 1,284.6 / 1,268.3 / 1,268.3 |
+| mixed-1, cold | 1,955.7 / 1,937.6 / 1,937.6 | 1,954.7 / **2,237.4 / 2,298.8** |
+| wide-today1, cold | 326.7 / 313.5 / 288.8 | 327.9 / 316.1 / 302.7 |
+| mixed2, 6 saved starts | 1,454.7 / 1,431.6 / 1,435.5 | the same |
+| wide-today1, saved starts | 309.8 / 299.5 / 273.2 | the same |
+| mixed-1, rebuilt | 1,918.0 / 1,965.6 / 1,966.3 | 1,884.0 / 1,903.0 / 1,898.0 |
+
+No job failed in any replay. The old policy's cold run had a copy of
+everything on both machines, so losing one cost it nothing. On mixed2 and
+mixed3 the rule still ends sooner at every loss point. On mixed-1 a late
+loss redoes a long build, as question 3 found of the duplicates. Against
+its no-loss gain (1,661.6 against 1,846.2) the rule is ahead unless
+Callisto goes at 50-75% in more than about 36% of cold runs.
+
+`cargo test` holds mixed3's case
+(`mixed3s_warm_up_builds_its_long_builds_once_each`) and the placer's
+(`builds_nothing_has_measured_spread_before_they_crowd`).
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today

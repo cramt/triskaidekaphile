@@ -652,7 +652,7 @@ impl Set {
                 serde_json::from_slice(&std::fs::read(f).map_err(|e| format!("{file}: {e}"))?)
                     .map_err(|e| format!("{file}: {e}"))?;
             let policy = match v.get("settings").and_then(Value::as_array) {
-                Some(all) => Policy::with(all.iter().filter_map(Value::as_str)),
+                Some(all) => Policy::of_settings_record(all.iter().filter_map(Value::as_str)),
                 None => Policy::of_difference_record(
                     v.get("policy").and_then(Value::as_str).unwrap_or("today's"),
                 ),

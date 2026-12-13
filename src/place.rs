@@ -20,11 +20,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::cost::{Estimate, Resources};
+use crate::cost::{Estimate, Resources, Source};
 use crate::executor::Profile;
 use crate::history::History;
 use crate::plan::{Class, NodeId, Plan};
-use crate::policy::Factor;
+use crate::policy::{Factor, Unknown};
 use crate::sched::{CRITICAL_SHARE, ExecutorId, ExecutorView, Health, Placement};
 use crate::stage::Holdings;
 use crate::store::path::StorePath;
@@ -152,12 +152,48 @@ impl Terms {
 /// An executor a job could go to, with what it would cost there.
 type Candidate = (ExecutorId, Terms);
 
+/// Which run of a job is costed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nth {
+    /// Where it goes: a build nothing has measured is taken at its size
+    /// (`Placer::crowds`).
+    First,
+    /// A race or hedge, at its charge. The size is a guess for spreading
+    /// first runs; a second run off a machine slower than it looked is a
+    /// rescue it would hold back. In the critical-path scenario
+    /// (src/drive/tests.rs) it held `c` on a machine 4x slower than its
+    /// speed until 146 s instead of 36 s.
+    Second,
+}
+
 /// A job running on an executor, as the placer sees it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Running {
     pub end: Duration,
     pub charge: Resources,
+    /// The cpu it is taken to use when crowding is worked out
+    /// (`Placer::crowds`).
+    pub crowds: u32,
     pub rank: Duration,
+}
+
+/// `Placer::crowds`, for the driver, which keeps what runs where.
+pub fn crowds(unknown: Unknown, plan: &Plan, node: NodeId, est: &Estimate, e: &Profile) -> u32 {
+    match unknown {
+        Unknown::Big(cores) if unmeasured_build(plan, node, est) => {
+            cores.milli().min(e.cap.cpu_milli).max(est.charge.cpu_milli)
+        }
+        Unknown::Big(_) | Unknown::Charge => est.charge.cpu_milli,
+    }
+}
+
+/// Whether `est` of `node` is a guess at a build nothing has measured: the
+/// typical build, or a prior. A `preferLocalBuild` one is declared tiny.
+pub fn unmeasured_build(plan: &Plan, node: NodeId, est: &Estimate) -> bool {
+    let n = plan.node(node);
+    matches!(n.class, Class::Build { .. })
+        && !n.prefer_local
+        && matches!(est.source, Source::Typical | Source::Prior)
 }
 
 /// What the placer needs to know about one ready node.
@@ -188,6 +224,8 @@ pub struct Placer<'a> {
     pub critical: Duration,
     /// `Policy::full_speed_per_core`.
     pub full_speed_per_core: Factor,
+    /// `Policy::unknown`.
+    pub unknown: Unknown,
     pub now: Duration,
     pub log: bool,
     /// Where each placement that runs is logged, with its terms.
@@ -195,7 +233,16 @@ pub struct Placer<'a> {
 }
 
 impl Placer<'_> {
-    pub fn terms(&self, node: NodeId, view: &ExecutorView) -> Terms {
+    /// The cpu `node` is taken to use on `e` when crowding is worked out:
+    /// its charge, or for a build nothing has measured as much as a big
+    /// build uses (`Policy::unknown`). Its charge stays what admits it, so
+    /// a cold run still starts as many builds at once; only where they go
+    /// changes.
+    pub fn crowds(&self, node: NodeId, est: &Estimate, e: &Profile) -> u32 {
+        crowds(self.unknown, self.plan, node, est, e)
+    }
+
+    pub fn terms(&self, node: NodeId, view: &ExecutorView, nth: Nth) -> Terms {
         let e = &self.executors[view.id.ix()];
         let mut est = (self.estimate)(node, view.id);
         if e.is_spare() {
@@ -203,7 +250,10 @@ impl Placer<'_> {
         }
         // what the build will use: on a dedicated machine it gets every
         // thread (`cores`), whatever it is charged
-        let uses_cpu = est.charge.cpu_milli;
+        let uses_cpu = match nth {
+            Nth::First => self.crowds(node, &est, e),
+            Nth::Second => est.charge.cpu_milli,
+        };
         let mut fits = est.charge.fits(view.used, view.cap);
         if !fits && !e.is_spare() {
             // Cpu is shared by time, so a build short of cpu starts now,
@@ -255,7 +305,11 @@ impl Placer<'_> {
         };
         let speed = e.speed;
         // once it can start: with what runs there then, or now
-        let used = view.used.cpu_milli.min(view.cap.cpu_milli);
+        let beyond: u32 = self.running.borrow()[view.id.ix()]
+            .iter()
+            .map(|r| r.crowds.saturating_sub(r.charge.cpu_milli))
+            .sum();
+        let used = view.used.cpu_milli.min(view.cap.cpu_milli) + beyond;
         let knee = self.full_speed_per_core;
         let (before, after) = (crowding(e, used, knee), crowding(e, used + uses_cpu, knee));
         let run = est.duration.mul_f64(speed * after);
@@ -383,7 +437,7 @@ impl Placer<'_> {
                         .platform
                         .can_build(&n.system, &n.features)
             })
-            .map(|v| (v.id, self.terms(node, v)))
+            .map(|v| (v.id, self.terms(node, v, Nth::First)))
             .collect();
         let best = self.choose(&all, views);
         (all, best)
@@ -426,9 +480,11 @@ impl Placer<'_> {
                     let e = &mut v[on.ix()];
                     e.used = e.used + t.est.charge;
                     e.running += 1;
+                    let crowds = self.crowds(node, &t.est, &self.executors[on.ix()]);
                     self.running.borrow_mut()[on.ix()].push(Running {
                         end: self.now + t.run,
                         charge: t.est.charge,
+                        crowds,
                         rank: (self.rank)(node),
                     });
                 }
@@ -513,9 +569,11 @@ impl Placer<'_> {
                     .map(|(id, t)| crate::record::Term::of(*id, t))
                     .collect(),
             );
+            let crowds = self.crowds(node, &t.est, &self.executors[best.ix()]);
             self.running.borrow_mut()[best.ix()].push(Running {
                 end: self.now + t.run,
                 charge: t.est.charge,
+                crowds,
                 rank: (self.rank)(node),
             });
             Placement::Run {
@@ -533,7 +591,7 @@ mod tests {
     use super::*;
     use crate::cost::{Lane, Source};
     use crate::plan::Node;
-    use crate::policy::Policy;
+    use crate::policy::{Policy, Unknown};
     use crate::sched::ExecutorView;
     use crate::store::path::DrvPath;
 
@@ -625,9 +683,10 @@ mod tests {
             .into_iter()
             .map(|v| {
                 v.into_iter()
-                    .map(|(end, charge)| Running {
+                    .map(|(end, charge): (Duration, Resources)| Running {
                         end,
                         charge,
+                        crowds: charge.cpu_milli,
                         rank: Duration::ZERO,
                     })
                     .collect()
@@ -645,6 +704,7 @@ mod tests {
             rank: &|_| Duration::ZERO,
             critical: Duration::ZERO,
             full_speed_per_core: Policy::default().full_speed_per_core,
+            unknown: Policy::default().unknown,
             now: Duration::ZERO,
             log: false,
             events: None,
@@ -771,6 +831,7 @@ mod tests {
                 cpu_milli: 8000,
                 ..Resources::default()
             },
+            crowds: 8000,
             rank: Duration::from_secs(400),
         });
         let mut v = views(8000);
@@ -1144,6 +1205,82 @@ mod tests {
         };
         p.order_head(&mut head, &v);
         assert_eq!(head, vec![needs_home, alike]);
+    }
+
+    #[test]
+    fn builds_nothing_has_measured_spread_before_they_crowd() {
+        // mixed3's warm-up: luna probes 1.6x Callisto's speed, and every
+        // build is the typical one at a core, so luna looked uncrowded with
+        // six of them; taken at 4 cores each, its third goes to Callisto
+        let mut plan = one_build();
+        for _ in 0..3 {
+            plan.nodes.push(plan.nodes[0].clone());
+        }
+        let mut execs = executors();
+        execs[0].speed = 0.59;
+        execs[1].speed = 0.94;
+        for e in &mut execs {
+            e.physical_cores = 4;
+        }
+        let history = History::default();
+        let holdings = Mutex::new(Holdings::new(2));
+        let paths = Arc::new(BTreeSet::new());
+        let inputs = move |_| NodeInputs {
+            paths: paths.clone(),
+        };
+        let subs = BTreeMap::new();
+        let typical = |n: NodeId, e: ExecutorId| Estimate {
+            charge: Resources {
+                cpu_milli: 1000,
+                ..est(n, e).charge
+            },
+            source: Source::Typical,
+            ..est(n, e)
+        };
+        let places = |unknown: Unknown| {
+            let mut p = placer(
+                &plan,
+                &execs,
+                &history,
+                &holdings,
+                &subs,
+                &inputs,
+                vec![vec![], vec![]],
+            );
+            p.estimate = &typical;
+            p.unknown = unknown;
+            let mut v = views(0);
+            (0..4)
+                .map(|i| match p.place(NodeId(i), &v) {
+                    Placement::Run { on, est } => {
+                        v[on.ix()].used = v[on.ix()].used + est.charge;
+                        on.ix()
+                    }
+                    other => panic!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(places(Unknown::Charge), [0, 0, 0, 0]);
+        assert_eq!(places(Policy::default().unknown), [0, 0, 1, 0]);
+        // a measured build is its charge, whatever the policy
+        let measured = |n: NodeId, e: ExecutorId| Estimate {
+            source: Source::OnHost(crate::history::Tier::Exact),
+            ..typical(n, e)
+        };
+        let p = Placer {
+            estimate: &measured,
+            ..placer(
+                &plan,
+                &execs,
+                &history,
+                &holdings,
+                &subs,
+                &inputs,
+                vec![vec![], vec![]],
+            )
+        };
+        let e = measured(NodeId(0), ExecutorId::from_ix(0));
+        assert_eq!(p.crowds(NodeId(0), &e, &execs[0]), 1000);
     }
 
     #[test]

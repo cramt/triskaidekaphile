@@ -483,6 +483,35 @@ mod tests {
     }
 
     #[test]
+    fn mixed3s_warm_up_builds_its_long_builds_once_each() {
+        // from an empty history every build is the typical one: charged
+        // that, all went to luna and were hedged onto Callisto, both long
+        // builds on both machines (1,726.5 s for real)
+        use crate::policy::Policy;
+        let set = Set::load("2026-12-12-mixed-mixed3").unwrap();
+        let world = super::super::world::Scenario::default();
+        let runs = |p: Policy| closed::cold(&set, 12, p, world).unwrap();
+        let median = |r: &[closed::Cold]| {
+            super::super::truth::median(&r.iter().map(|c| c.empty).collect::<Vec<_>>())
+        };
+        let split = |r: &[closed::Cold]| r.iter().filter(|c| c.split == Some(true)).count();
+        let charge = runs(Policy::with(["unknown_builds=charge"]).unwrap());
+        let today = runs(Policy::default());
+        assert_eq!(split(&charge), 0);
+        assert!(split(&today) >= 6, "{}", split(&today));
+        assert!(
+            today.iter().map(|c| c.races).sum::<usize>() * 3
+                < charge.iter().map(|c| c.races).sum::<usize>(),
+        );
+        assert!(
+            median(&today) < median(&charge) * 0.95,
+            "{} against {}",
+            median(&today),
+            median(&charge)
+        );
+    }
+
+    #[test]
     fn nix_on_the_model_builds_full2_as_logged() {
         use super::super::nix::{self, Pool, Variant};
         let set = Set::load("2026-12-10-wide-full2").unwrap();
