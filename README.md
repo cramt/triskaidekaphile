@@ -112,7 +112,11 @@ where luna was slower than its probe end 11-18% later. Benched cold
 rounds: 1,273.1 s mean against 1,560.1, 18.4% against the 19.0% predicted.
 But it split the two long builds in only 1 round of 3, where the replays
 said 69 of 80. To an unknown build luna looks quicker, and it holds three of
-them, so there is more to get; the set's NOTES.md has the details.
+them, so there is more to get; the set's NOTES.md has the details. The
+simulator's first admissions from those empty histories now match the
+record, 13 of 13 placements. They had differed because the replay did
+not break ties as the round did: not in its plan's order, and without the
+cost of copying each `.drv` to Callisto.
 
 **Two machines, the current model** (`bench/pool.sh`, `bench/wide.nix`,
 luna and Callisto, set `2026-12-12-wide-today1` at `96d07cb`, 5 rounds):

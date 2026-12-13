@@ -111,6 +111,38 @@ pub fn saved(r: &RecordedRun) -> Option<(History, &Start)> {
     Some((History::from_bytes(&b, &s.history), s))
 }
 
+/// The set's plan as `r` had it: its ties in the order `r` broke them,
+/// where its record says, and each `.drv` at the size `r` copied. A
+/// round's salt is one string, so a `.drv` it did not copy is the set's
+/// size moved by however much longer that round's salt was.
+fn dag_of(set: &Set, r: &RecordedRun) -> Vec<super::set::DagNode> {
+    let mut dag = match &r.start {
+        Some(s) => super::world::as_recorded(&set.dag, s),
+        None => set.dag.clone(),
+    };
+    let own: std::collections::BTreeMap<&str, u64> = r
+        .jobs
+        .iter()
+        .filter_map(|j| Some((j.name.as_str(), j.drv_bytes?)))
+        .collect();
+    let longer: Vec<f64> = dag
+        .iter()
+        .filter_map(|n| Some(*own.get(n.name.as_str())? as f64 - n.drv_bytes? as f64))
+        .collect();
+    let longer = if longer.is_empty() {
+        0.0
+    } else {
+        median(&longer)
+    };
+    for n in &mut dag {
+        n.drv_bytes = own.get(n.name.as_str()).copied().or_else(|| {
+            n.drv_bytes
+                .map(|b| (b as f64 + longer).max(0.0).round() as u64)
+        });
+    }
+    dag
+}
+
 /// Which decisions a replay makes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Decide {
@@ -150,7 +182,13 @@ fn sequence(
         outage: None,
         start,
     };
-    replay(&set.dag, &upto.profiles, truth, &mut history, knobs)
+    replay(
+        &dag_of(set, upto),
+        &upto.profiles,
+        truth,
+        &mut history,
+        knobs,
+    )
 }
 
 /// Every round but the warm-up, `seeds` times each. Where a round's
@@ -361,7 +399,7 @@ pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
     let truth = set.truth(None, &set.siblings());
     let noise = Noise::none();
     let rep = replay(
-        &set.dag,
+        &dag_of(set, r),
         &r.profiles,
         &truth,
         &mut history,
@@ -387,10 +425,11 @@ pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
     for (i, p) in start.places.iter().enumerate() {
         let Some(s) = sim.get(i).filter(|s| s.name == p.name) else {
             out.differences.push(format!(
-                "{}: placed {}th in the record, the sim placed {:?} there",
+                "{}: placed {}th in the record {:?}, the sim placed {:?} there",
                 p.name,
                 i + 1,
-                sim.get(i).map(|s| &s.name)
+                p.terms,
+                sim.get(i).map(|s| (&s.name, &s.terms))
             ));
             continue;
         };
@@ -399,6 +438,11 @@ pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
             && p.terms.iter().zip(&s.terms).all(|(a, b)| {
                 a.on == b.on
                     && a.fits == b.fits
+                    && match (a.wait, b.wait) {
+                        (Some(x), Some(y)) => near(x, y),
+                        (x, y) => x == y,
+                    }
+                    && near(a.ship, b.ship)
                     && near(a.run, b.run)
                     && near(a.harm, b.harm)
                     && near(a.risk, b.risk)
@@ -554,7 +598,7 @@ pub fn lose(
             let (history, start) = history_before(set, r, &truth, seed, &noise, decide);
             let dag = match starts {
                 Starts::Cold => super::world::salted(&set.dag, seed),
-                Starts::Today | Starts::EverySaved => set.dag.clone(),
+                Starts::Today | Starts::EverySaved => dag_of(set, r),
             };
             let knobs = |outage| Knobs {
                 seed: seed_of(seed, r.round),

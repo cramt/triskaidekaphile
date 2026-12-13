@@ -769,6 +769,70 @@ Over all seven sets, 20 of 31 rounds fall within p5-p95, against the 80%
 bound, and the older sets are the ones that miss. `cargo test` holds the
 exact first admissions and `mixed2`'s 5% bound.
 
+### Gate 2 from empty histories (`mixed-cold1`)
+
+`mixed-cold1` started every round from an empty history. Its first
+admissions did not match the record: 1 of 13 placements on the same
+machine, and r1 and r3 placed 7 and 5 builds where the record placed 4.
+From an empty history every build ties on rank, and the decisions are
+made on two things the replay did not have.
+
+- **The tie order.** The scheduler breaks ties on rank by node id. A real
+  plan numbers its nodes by drv path, so the bench's salt sets the order.
+  The replay used the set's DAG in name order. Every recorded round now
+  replays with its record's plan order (`Start::order`,
+  `world::as_recorded`). With this alone, r3 matched and r1 and r2 still
+  differed inside the head's order.
+- **The copy of each `.drv` to Callisto.** The salt makes every build's
+  `.drv` new to every store but home's, so the real placer charges
+  Callisto `5 ms + bytes / 20 MB/s` of `ship` for each, from its size in
+  home's store: 2,088 bytes (posthog-cli) to 7,512 (caddy-cloudflare),
+  stable per package to ±24-80 bytes across rounds. The replay held every
+  `.drv` everywhere, so `ship` was 0. When every build ties, these
+  microseconds are the only difference between the head's orders, and
+  `order_head` keeps the order with the least total. The replay now gives
+  each `.drv` to home only, at the size the set's runs copied
+  (`DagNode::drv_bytes`, the median of `copied_bytes` over remote runs
+  that copied just it), the round's own where it copied one, and the
+  placer's 4 KiB guess where no run did. rhystic-tracker's `.drv` (7,160
+  bytes) is the second biggest, so in a tie it costs the most to send to
+  Callisto: this pushes it towards luna.
+
+Each alone leaves 2 of 3 rounds different; together all 13 placements
+match, terms and all. The comparison now includes `wait` and `ship`, and
+the old wide sets, whose `.drv`s now cost the 4 KiB guess, move by 0.1%
+at most.
+
+Readings also come when the record has them. The sampler read luna's
+owner down from 1.9 to 0.4 cores by 3.9 s in r2, where a grid from zero
+had it at 5 s. A replay of a recorded round now samples at the times
+the record logged readings, then every 5 s after the record ends. This
+moves wide-today1's median round from 2.5% to 1.5% off and its worst
+from 9.7% to 10.4%, and leaves mixed2 as it was.
+
+| `mixed-cold1` | r1 | r2 | r3 |
+|---|---|---|---|
+| real | 881.1 | 1,404.7 | 1,525.1 |
+| first admission, same machine (before) | 4 of 4 (0) | 5 of 5 (1) | 4 of 4 (0) |
+| sim median (before) | 959.7 (940.6) | 1,133.5 (940.6) | 982.7 (942.3) |
+| off (before) | +8.9% (+6.8%) | -19.3% (-33.0%) | -35.6% (-38.2%) |
+| within p5-p95 | yes | yes (was no) | no |
+| long builds split (before) | 35 of 50 (44) | 46 of 50 (43) | 38 of 50 (45) |
+
+The rest of the gap comes after the first admission. In r2 and r3 the
+long builds went to luna at 62 s and 7-20 s. In both, 1-11 s builds kept
+ending on luna while an 8-core unknown (cpa-prometheus, or mimir) held
+Callisto's charge. Those builds vary by σ 0.8 in the model, and the
+order in which they end, set against the 5 s readings, decides where the
+long builds go. The replays stack them in that way too (r3's seed 0 puts
+both on luna by 25 s), but in 8-30% of seeds, not 2 rounds of 3.
+
+The fix moves the cold replays of the other sets too. mixed2's warm-up
+splits its long builds in 48 of 50 replays (was 41 of 45), mixed3's in 23
+of 33 (was 28 of 35). Today's rule against `charge`: mixed2 -21.6%
+[-24.2, -18.8] (was -23.4%), mixed3 -10.8% [-13.8, -7.8] (was -14.3%).
+The table in "Builds nothing has measured" is from before this fix.
+
 Every policy question below that is asked of `mixed2` or `wide-today1`
 replays their rounds from these saved histories, with `--lose` too. The
 gates replay each round with the policy it ran (`--as-ran`), so a change
@@ -1630,10 +1694,10 @@ That is 6 counted runs of 1,100-1,600 s each, and Nix's warm-up: about
 its p5-p95. Also check, from each round's log, where the two long builds
 won, and the second runs it started (`raced`).
 
-The sim judges a round from its saved history with the plan in name
-order. A cold round's ties go in its salt's order, which a replay of it
-does not know, so the check is against `--cold`'s pooled range above, not
-gate 2.
+This was written when the sim replayed a round's plan in name order,
+which a cold round's salt does not follow, so the check was against
+`--cold`'s pooled range above, not gate 2. A replay now takes the
+record's order ("Gate 2 from empty histories").
 
 ## Risks
 
