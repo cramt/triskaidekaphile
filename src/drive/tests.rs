@@ -27,6 +27,19 @@ enum K {
 /// speed-1.0 machine, and the cores it keeps busy.
 type Spec = (&'static str, K, &'static [usize], f64, f64);
 
+/// A build with a `meta` output besides `out`, which each of its runs
+/// publishes this share of the way through; the jobs listed read only
+/// `meta` of it, as a crate's compile reads its dependencies' metadata.
+type Meta = (usize, f64, &'static [usize]);
+
+fn meta_name() -> OutputName {
+    OutputName::new("meta").unwrap()
+}
+
+fn meta_path(i: usize, name: &str) -> StorePath {
+    StorePath::parse(&format!("/nix/store/{}-{name}-meta", hash(i, 3))).unwrap()
+}
+
 /// A machine as the script runs it.
 #[derive(Clone)]
 struct Machine {
@@ -71,14 +84,26 @@ fn out_path(i: usize, name: &str) -> StorePath {
     StorePath::parse(&format!("/nix/store/{}-{name}", hash(i, 2))).unwrap()
 }
 
-fn derivation(i: usize, s: &Spec, all: &[Spec]) -> Derivation {
+fn derivation(i: usize, s: &Spec, all: &[Spec], meta: &[Meta]) -> Derivation {
     let (name, _, deps, _, _) = *s;
+    let mut outputs = BTreeMap::from([(OutputName::out(), out_path(i, name))]);
+    if meta.iter().any(|m| m.0 == i) {
+        outputs.insert(meta_name(), meta_path(i, name));
+    }
+    let reads = |d: usize| {
+        let only_meta = meta.iter().any(|m| m.0 == d && m.2.contains(&i));
+        BTreeSet::from([if only_meta {
+            meta_name()
+        } else {
+            OutputName::out()
+        }])
+    };
     Derivation {
         name: name.into(),
-        outputs: Outputs::InputAddressed(BTreeMap::from([(OutputName::out(), out_path(i, name))])),
+        outputs: Outputs::InputAddressed(outputs),
         input_drvs: deps
             .iter()
-            .map(|&d| (drv_path(d, all[d].0), BTreeSet::from([OutputName::out()])))
+            .map(|&d| (drv_path(d, all[d].0), reads(d)))
             .collect(),
         input_srcs: BTreeSet::new(),
         system: "x86_64-linux".into(),
@@ -93,17 +118,30 @@ fn derivation(i: usize, s: &Spec, all: &[Spec]) -> Derivation {
     }
 }
 
-fn node(i: usize, s: &Spec, all: &[Spec]) -> Node {
+fn node(i: usize, s: &Spec, all: &[Spec], meta: &[Meta]) -> Node {
     let (name, kind, deps, _, _) = *s;
-    let (drv, wanted) = (drv_path(i, name), BTreeSet::from([OutputName::out()]));
+    let d = derivation(i, s, all, meta);
+    let (drv, wanted) = (drv_path(i, name), d.outputs.names());
+    let reads = |dep: usize| {
+        let declared = match all[dep].1 {
+            K::Build => crate::pipeline::Declared::new(
+                &derivation(dep, &all[dep], all, meta).outputs.names(),
+            ),
+            K::Fetch => None,
+        };
+        crate::pipeline::Reads::of(declared.as_ref(), &d.input_drvs[&drv_path(dep, all[dep].0)])
+    };
     let mut n = Node::run(
         match kind {
             K::Build => Class::Build { drv, wanted },
             K::Fetch => Class::Fetch { drv, wanted },
         },
-        &derivation(i, s, all),
+        &d,
         deps.iter()
-            .map(|&d| crate::plan::Dep::whole(NodeId(d as u32)))
+            .map(|&dep| crate::plan::Dep {
+                node: NodeId(dep as u32),
+                reads: reads(dep),
+            })
             .collect(),
     );
     n.dependents = Vec::new();
@@ -112,12 +150,12 @@ fn node(i: usize, s: &Spec, all: &[Spec]) -> Node {
 
 /// The plan of `spec`, its derivations, and its roots: whatever nothing
 /// else needs.
-fn plan_of(spec: &[Spec]) -> (Plan, BTreeMap<DrvPath, Derivation>) {
+fn plan_of(spec: &[Spec], meta: &[Meta]) -> (Plan, BTreeMap<DrvPath, Derivation>) {
     let mut plan = Plan::default();
     let mut drvs = BTreeMap::new();
     for (i, s) in spec.iter().enumerate() {
-        plan.append(node(i, s, spec));
-        drvs.insert(drv_path(i, s.0), derivation(i, s, spec));
+        plan.append(node(i, s, spec, meta));
+        drvs.insert(drv_path(i, s.0), derivation(i, s, spec, meta));
     }
     plan.root_outputs = (0..spec.len())
         .filter(|&i| !spec.iter().any(|s| s.2.contains(&i)))
@@ -135,6 +173,9 @@ struct Scripted<'a> {
     answered: BTreeSet<usize>,
     /// Runs going, by when they end, then ticket.
     going: BTreeMap<(Duration, u64), Done>,
+    meta: &'a [Meta],
+    /// Outputs runs will publish, by when, then ticket.
+    publishing: BTreeMap<(Duration, u64), Published>,
     /// Growths not yet handed over, by when they come.
     growths: VecDeque<(Duration, Growth)>,
 }
@@ -235,6 +276,25 @@ impl World for Scripted<'_> {
             copied: l.need.len(),
             ..Staged::default()
         };
+        // a broken build publishes too, before it fails
+        if let Some(&(_, share, _)) = self.meta.iter().find(|m| m.0 == l.node.ix()) {
+            let full = secs(base * self.profiles[e].speed * m.slow);
+            let at = self.now + full.mul_f64(share);
+            if at < end {
+                let name = self.spec[l.node.ix()].0;
+                self.publishing.insert(
+                    (at, l.ticket),
+                    Published {
+                        node: l.node,
+                        on: l.on,
+                        ticket: l.ticket,
+                        output: meta_name(),
+                        path: meta_path(l.node.ix(), name),
+                        at,
+                    },
+                );
+            }
+        }
         self.going.insert(
             (end, l.ticket),
             Done {
@@ -253,6 +313,7 @@ impl World for Scripted<'_> {
     }
 
     fn cancel(&mut self, ticket: u64) {
+        self.publishing.retain(|k, _| k.1 != ticket);
         let Some(&key) = self.going.keys().find(|k| k.1 == ticket) else {
             return;
         };
@@ -288,11 +349,20 @@ impl World for Scripted<'_> {
         }
     }
 
-    fn next_done(&mut self, tick: Duration) -> Option<Done> {
-        match self.going.keys().next().copied() {
-            Some(k) if k.0 <= self.now + tick => {
+    fn next(&mut self, tick: Duration) -> Option<Event> {
+        let publish = self.publishing.keys().next().copied();
+        match (self.going.keys().next().copied(), publish) {
+            (_, Some(p))
+                if p.0 <= self.now + tick
+                    && self.going.keys().next().is_none_or(|d| p.0 <= d.0) =>
+            {
+                self.now = self.now.max(p.0);
+                self.publishing.remove(&p).map(Event::Published)
+            }
+            (Some(k), _) if k.0 <= self.now + tick => {
                 self.now = self.now.max(k.0);
-                self.going.remove(&k)
+                self.publishing.retain(|p, _| p.1 != k.1);
+                self.going.remove(&k).map(Event::Done)
             }
             _ => {
                 self.now += tick;
@@ -311,10 +381,11 @@ struct Scenario {
     /// For a stream: the plan comes over in growths of this many nodes,
     /// each at the time given; the run starts with none of it.
     growths: Option<&'static [(f64, usize)]>,
+    meta: &'static [Meta],
 }
 
 fn run_scenario(sc: &Scenario) -> serde_json::Value {
-    let (full, full_drvs) = plan_of(sc.spec);
+    let (full, full_drvs) = plan_of(sc.spec, sc.meta);
     let profiles: Vec<Profile> = sc
         .machines
         .iter()
@@ -392,6 +463,8 @@ fn run_scenario(sc: &Scenario) -> serde_json::Value {
         holdings: &holdings,
         answered: BTreeSet::new(),
         going: BTreeMap::new(),
+        meta: sc.meta,
+        publishing: BTreeMap::new(),
         growths,
     };
     let report = run(
@@ -472,6 +545,7 @@ fn scenarios() -> Vec<Scenario> {
                 far("ssh-ng://idle.example", 0.9),
             ],
             growths: None,
+            meta: &[],
         },
         // a_failure_skips_everything_above_it
         Scenario {
@@ -484,6 +558,7 @@ fn scenarios() -> Vec<Scenario> {
             ],
             machines: pool(),
             growths: None,
+            meta: &[],
         },
         // outputs_lost_with_a_machine_are_built_again_before_their_users:
         // far leaves mid-run with a and b built there
@@ -506,6 +581,7 @@ fn scenarios() -> Vec<Scenario> {
                 far("ssh-ng://third.example", 0.8),
             ],
             growths: None,
+            meta: &[],
         },
         // idle_cpu_pulls_the_download_that_unlocks_a_build_ahead_of_rank,
         // with a third machine away at the start that joins, and home's
@@ -533,6 +609,7 @@ fn scenarios() -> Vec<Scenario> {
                 },
             ],
             growths: None,
+            meta: &[],
         },
         // a_grown_job_waits_only_for_what_is_not_done, as a stream
         Scenario {
@@ -546,6 +623,32 @@ fn scenarios() -> Vec<Scenario> {
             ],
             machines: pool(),
             growths: Some(&[(0.0, 2), (12.0, 2), (30.0, 1)]),
+            meta: &[],
+        },
+        // a_chain_of_crates_takes_its_metadata_chain_plus_the_last_codegen
+        // and a_producer_that_fails_after_publishing_keeps_what_it_published:
+        // each crate compiles against its dependency's metadata, bin links
+        // them all; broken-lib publishes its metadata, then fails
+        Scenario {
+            name: "pipelined",
+            spec: &[
+                ("c0", K::Build, &[], 40.0, 2.0),
+                ("c1", K::Build, &[0], 40.0, 2.0),
+                ("c2", K::Build, &[1], 40.0, 2.0),
+                ("bin", K::Build, &[0, 1, 2], 10.0, 1.0),
+                ("broken-lib", K::Build, &[], 30.0, 1.0),
+                ("reads-its-meta", K::Build, &[4], 10.0, 1.0),
+                ("links-it", K::Build, &[4], 10.0, 1.0),
+            ],
+            // an unmeasured build is charged a whole machine, so a third
+            // one is where c1 can start while c0 builds on
+            machines: vec![
+                pool()[0].clone(),
+                pool()[1].clone(),
+                far("ssh-ng://third.example", 0.8),
+            ],
+            growths: None,
+            meta: &[(0, 0.4, &[1]), (1, 0.4, &[2]), (4, 0.5, &[5])],
         },
     ]
 }
@@ -601,10 +704,67 @@ fn the_scenarios_reach_every_kind_of_decision() {
     }
     for k in [
         "place", "start", "race", "hedge", "reading", "join", "lose", "growth", "unwanted",
-        "withdraw", "ended", "stop", "requeue", "done",
+        "withdraw", "ended", "stop", "requeue", "done", "publish",
     ] {
         assert!(kinds.contains(k), "no scenario logs a {k}: {kinds:?}");
     }
+}
+
+#[test]
+fn a_crate_starts_on_its_dependencys_metadata_on_another_machine() {
+    let sc = scenarios()
+        .into_iter()
+        .find(|s| s.name == "pipelined")
+        .unwrap();
+    let r = run_scenario(&sc);
+    let events = r["events"].as_array().unwrap();
+    let at = |kind: &str, node: u64| {
+        events
+            .iter()
+            .find(|e| e["kind"] == kind && e["node"] == node)
+            .map(|e| (e["t"].as_f64().unwrap(), e["on"].as_u64()))
+            .unwrap_or_else(|| panic!("no {kind} of {node}"))
+    };
+    // c0 publishes its metadata 40% in on home; c1 starts on it then,
+    // elsewhere, with c0's metadata staged there, while c0 builds on
+    let (published, on) = at("publish", 0);
+    let (c1_start, c1_on) = at("start", 1);
+    let (c0_done, _) = at("done", 0);
+    assert_eq!(c1_start, published);
+    assert!(c1_start < c0_done, "c1 at {c1_start}, c0 done at {c0_done}");
+    assert_ne!(c1_on, on);
+    let jobs = r["jobs"].as_array().unwrap();
+    let c1 = jobs
+        .iter()
+        .find(|j| j["node"] == 1 && j["ok"] == true)
+        .unwrap();
+    assert_eq!(
+        c1["staged_paths"], 3,
+        "its .drv, and c0's .drv and metadata"
+    );
+    // broken-lib published, then failed: what read only its metadata ran,
+    // what linked it did not
+    let done = |node: u64| {
+        events
+            .iter()
+            .find(|e| e["kind"] == "done" && e["node"] == node)
+            .map(|e| e["ok"].as_bool().unwrap())
+    };
+    assert_eq!(done(4), Some(false));
+    assert_eq!(done(5), Some(true));
+    assert_eq!(done(6), None);
+    assert_eq!(r["skipped"], 1);
+    // a hedge's second publish of the same output counts once
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "publish" && e["first"] == false)
+    );
+    // and history has when c0's metadata came, for the next critical path
+    let share = r["history"]["published"]["build:x86_64-linux:c0"]["meta"]["share"]
+        .as_f64()
+        .unwrap();
+    assert!((share - 0.4).abs() < 1e-9, "{share}");
 }
 
 mod ram;

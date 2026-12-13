@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::cost::Estimate;
-use crate::drive::{self, Done, Feed, Inputs, JobError, Launch, Ran};
+use crate::drive::{self, Done, Event, Feed, Inputs, JobError, Launch, Published, Ran};
 use crate::executor::{Answer, Executor, Profile};
 use crate::history::History;
 use crate::load::Reading;
@@ -79,11 +79,13 @@ impl Cancel {
     }
 }
 
+/// `published` hears each output the build publishes before it ends.
 fn build(
     exec: &Executor,
     opts: &Options,
     req: &[DerivedPath],
     cancel: &Cancel,
+    published: &mut dyn FnMut(worker::Published),
 ) -> Result<Usage, JobError> {
     let mut c = exec
         .checkout_with(Some(opts))
@@ -102,7 +104,7 @@ fn build(
         exec.give_back(c);
         return Err(JobError::Cancelled);
     }
-    let (r, reusable) = build_on(&mut c, req);
+    let (r, reusable) = build_on(&mut c, req, published);
     // ended before the connection goes back, so no late cancel cuts it in
     // the pool
     if cancel.end() {
@@ -116,11 +118,15 @@ fn build(
 }
 
 /// The build's result, and whether the connection is fit for another op.
-fn build_on(c: &mut worker::Connection, req: &[DerivedPath]) -> (Result<Usage, JobError>, bool) {
-    let run = |c: &mut worker::Connection| -> worker::Result<Result<Usage, JobError>> {
+fn build_on(
+    c: &mut worker::Connection,
+    req: &[DerivedPath],
+    published: &mut dyn FnMut(worker::Published),
+) -> (Result<Usage, JobError>, bool) {
+    let mut run = |c: &mut worker::Connection| -> worker::Result<Result<Usage, JobError>> {
         let mark = c.usage_mark();
         let before = c.children_cpu();
-        let results = c.build_paths(req)?;
+        let results = c.build_paths_with(req, published)?;
         let used = mark.and_then(|m| c.usage_since(m));
         let reaped = match (before, c.children_cpu()) {
             (Some(b), Some(a)) => Some(a.saturating_sub(b)),
@@ -242,8 +248,9 @@ struct RealWorld<'scope, 'env> {
     prefetch: Option<&'env Prefetching<'env>>,
     feed: Option<mpsc::Receiver<Growth>>,
     t0: Instant,
-    tx: mpsc::Sender<Done>,
-    rx: mpsc::Receiver<Done>,
+    /// Each run's publications as they come, and its end.
+    tx: mpsc::Sender<Event>,
+    rx: mpsc::Receiver<Event>,
     /// Each run still going, by ticket.
     cancels: BTreeMap<u64, Cancel>,
     threads: Vec<thread::ScopedJoinHandle<'scope, ()>>,
@@ -341,15 +348,34 @@ impl drive::World for RealWorld<'_, '_> {
                     .map_err(|e| JobError::Failed(format!("prefetch: {e}")));
                 (Staged::default(), r)
             } else {
+                // the job's own outputs only: the daemon builds nothing
+                // else in its op, whose inputs were staged
+                let own = class.drv().cloned();
+                let tx = tx.clone();
+                let mut published = |p: worker::Published| {
+                    if own.as_ref() == Some(&p.drv) {
+                        let _ = tx.send(Event::Published(Published {
+                            node,
+                            on,
+                            ticket,
+                            output: p.output,
+                            path: p.path,
+                            at: t0.elapsed(),
+                        }));
+                    }
+                };
                 match stage::stage(sources, on, &need, &substitutable, holdings) {
-                    Ok(st) => (st, build(exec, &opts, &req, &cancel).map(Ran::Daemon)),
+                    Ok(st) => (
+                        st,
+                        build(exec, &opts, &req, &cancel, &mut published).map(Ran::Daemon),
+                    ),
                     Err(e) => (
                         Staged::default(),
                         Err(JobError::Lost(format!("staging inputs: {e}"))),
                     ),
                 }
             };
-            let _ = tx.send(Done {
+            let _ = tx.send(Event::Done(Done {
                 node,
                 on,
                 ticket,
@@ -360,7 +386,7 @@ impl drive::World for RealWorld<'_, '_> {
                 ended: t0.elapsed(),
                 staged,
                 result,
-            });
+            }));
         }));
     }
 
@@ -415,12 +441,13 @@ impl drive::World for RealWorld<'_, '_> {
         }
     }
 
-    fn next_done(&mut self, tick: Duration) -> Option<Done> {
+    fn next(&mut self, tick: Duration) -> Option<Event> {
         match self.rx.recv_timeout(tick) {
-            Ok(d) => {
+            Ok(Event::Done(d)) => {
                 self.cancels.remove(&d.ticket);
-                Some(d)
+                Some(Event::Done(d))
             }
+            Ok(p @ Event::Published(_)) => Some(p),
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(e) => panic!("job threads gone: {e}"),
         }

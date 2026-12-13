@@ -27,7 +27,7 @@ use crate::sched::{Admission, ExecutorId, Health, Outcome, Scheduler, State};
 use crate::scratch::Scratch;
 use crate::stage::{self, Holdings, Staged};
 use crate::store::drv::Derivation;
-use crate::store::path::{DrvPath, StorePath};
+use crate::store::path::{DrvPath, OutputName, StorePath};
 use crate::stream::Growth;
 use crate::worker::usage::Usage;
 use crate::worker::{DerivedPath, Options};
@@ -92,8 +92,9 @@ pub trait World {
     ) -> Result<Staged, String>;
     /// What the evaluator handed over, one growth at a time.
     fn feed(&mut self) -> Feed;
-    /// The next run to end, waiting at most `tick`.
-    fn next_done(&mut self, tick: Duration) -> Option<Done>;
+    /// The next run to end or output to be published, waiting at most
+    /// `tick`.
+    fn next(&mut self, tick: Duration) -> Option<Event>;
     /// Waits out every run still going: a cancelled run ends only when its
     /// connection is cut.
     fn settle(&mut self);
@@ -330,6 +331,25 @@ fn lose(
     reopen
 }
 
+/// What a world hands back as runs go.
+pub enum Event {
+    Done(Done),
+    Published(Published),
+}
+
+/// A run's daemon registered one of its outputs while the build went on
+/// (`worker::Published`).
+#[derive(Debug, Clone)]
+pub struct Published {
+    pub node: NodeId,
+    pub on: ExecutorId,
+    pub ticket: u64,
+    pub output: OutputName,
+    pub path: StorePath,
+    /// When it came, on the world's clock.
+    pub at: Duration,
+}
+
 pub struct Done {
     pub node: NodeId,
     pub on: ExecutorId,
@@ -445,6 +465,9 @@ struct Live {
     /// `place::crowding` on its machine when it started.
     crowd: f64,
     scratch: Scratch,
+    /// What it published before it ended, and when: what history learns
+    /// of when the build has each output, if this run wins.
+    published: Vec<(OutputName, Duration)>,
 }
 
 /// How much longer a run is expected to take: what its estimate has left,
@@ -1218,6 +1241,7 @@ impl<'a> Core<'a> {
                 started: world.now(),
                 crowd,
                 scratch,
+                published: Vec::new(),
             });
             let need = need_of(needs, plan, drvs, node);
             world.launch(Launch {
@@ -1314,7 +1338,9 @@ impl<'a> Core<'a> {
             return;
         };
         let runs = live.get_mut(&d.node).expect("live");
-        let scratch = runs.remove(i).scratch;
+        let Live {
+            scratch, published, ..
+        } = runs.remove(i);
         running[d.on.ix()].remove(&d.node);
         // Failed in RAM: most likely its scratch outgrew what it was given
         // there, and the build is not at fault. On this host it builds on
@@ -1528,6 +1554,21 @@ impl<'a> Core<'a> {
                                 scratch,
                             },
                         );
+                        // when in the build each output was there, as a
+                        // share of the build: the critical path through it
+                        // to whatever reads only that (`cost::Publishing`)
+                        let build = wall.saturating_sub(d.staged.took);
+                        if !build.is_zero() {
+                            for (o, at) in &published {
+                                let into =
+                                    at.saturating_sub(d.started).saturating_sub(d.staged.took);
+                                history.record_published(
+                                    &subject,
+                                    o,
+                                    into.as_secs_f64() / build.as_secs_f64(),
+                                );
+                            }
+                        }
                         // against what the placer counted on, from
                         // the machine's own record: any other kind
                         // of estimate says how rough the guess was,
@@ -1622,6 +1663,87 @@ impl<'a> Core<'a> {
         }
     }
 
+    /// A run published an output: valid where it ran from now on, whatever
+    /// the run does after. The jobs that read only what the job has now
+    /// become ready, and the next round places them.
+    pub fn publish(&mut self, p: Published, world: &mut dyn World) {
+        let Core {
+            plan,
+            drvs,
+            profiles,
+            holdings,
+            quiet,
+            sched,
+            substitutable,
+            live,
+            log,
+            ..
+        } = self;
+        let n = plan.node(p.node);
+        // only a path the plan knows as that output of that job: anything
+        // else is a daemon this reader does not understand
+        let declared = n.outputs.as_ref().and_then(|d| d.one(&p.output));
+        let named = n
+            .class
+            .drv()
+            .and_then(|d| drvs[d].outputs.path(&p.output))
+            .is_some_and(|path| *path == p.path);
+        let Some(set) = declared.filter(|_| named) else {
+            eprintln!(
+                "[{:7.1}s] {} on {} published {} as {}, which it does not declare; it comes at the end",
+                p.at.as_secs_f64(),
+                n.class.name(),
+                profiles[p.on.ix()].name,
+                p.output,
+                p.path
+            );
+            return;
+        };
+        holdings
+            .lock()
+            .expect("holdings")
+            .mark(p.on, [p.path.clone()]);
+        if let Some(l) = live
+            .get_mut(&p.node)
+            .and_then(|runs| runs.iter_mut().find(|l| l.ticket == p.ticket))
+        {
+            l.published.push((p.output.clone(), p.at));
+        }
+        let (first, ready) = match sched.publish(p.node, set) {
+            crate::sched::Publish::First { ready } => (true, ready),
+            crate::sched::Publish::Again | crate::sched::Publish::Stale => (false, 0),
+        };
+        log.borrow_mut().push(
+            p.at,
+            What::Publish {
+                node: p.node.0,
+                on: p.on.ix(),
+                ticket: p.ticket,
+                output: p.output.to_string(),
+                first,
+                ready,
+            },
+        );
+        if !*quiet {
+            eprintln!(
+                "[{:7.1}s] publ  {} {} on {}{}",
+                p.at.as_secs_f64(),
+                n.class.name(),
+                p.output,
+                profiles[p.on.ix()].name,
+                match (first, ready) {
+                    (false, _) => String::new(),
+                    (true, 0) => ", nothing waits only for it".into(),
+                    (true, r) => format!(", {r} ready on it"),
+                }
+            );
+        }
+        let path = BTreeSet::from([p.path]);
+        if first && p.on != ExecutorId::from_ix(0) && goes_home(plan, p.node, &path) {
+            world.copy_home(path, Arc::clone(substitutable));
+        }
+    }
+
     /// Copies the roots home, and says how the run went.
     pub fn report(self, world: &mut dyn World) -> Report {
         let Core {
@@ -1672,8 +1794,10 @@ pub fn run(inputs: Inputs<'_>, world: &mut dyn World) -> Report {
         if core.finished() {
             break;
         }
-        if let Some(d) = world.next_done(core.tick(world)) {
-            core.finish(d, world);
+        match world.next(core.tick(world)) {
+            Some(Event::Done(d)) => core.finish(d, world),
+            Some(Event::Published(p)) => core.publish(p, world),
+            None => {}
         }
     }
     world.settle();

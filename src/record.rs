@@ -280,6 +280,18 @@ pub enum What {
         ticket: u64,
         winner: usize,
     },
+    /// A run published an output before it ended (`crate::pipeline`):
+    /// valid on `on` from now on. `first` unless another run of the job
+    /// published it already, or the job no longer runs.
+    Publish {
+        node: u32,
+        on: usize,
+        ticket: u64,
+        output: String,
+        first: bool,
+        /// Jobs that became ready on it.
+        ready: usize,
+    },
     /// A job lost with its connection goes back to be placed again.
     Requeue { node: u32, attempt: u32 },
     /// The job is over.

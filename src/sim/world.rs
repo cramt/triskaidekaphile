@@ -20,7 +20,7 @@ use crate::store::path::{DrvPath, OutputName, StorePath};
 use crate::store::shape::Shape;
 use crate::worker::usage::{Reported, Usage};
 
-use super::model::{Event, Machine, Model};
+use super::model::{Event as Step, Machine, Model};
 use super::set::{DagNode, Start};
 use super::truth::{Basis, Noise, Truth};
 
@@ -639,9 +639,9 @@ impl World for SimWorld<'_> {
         Feed::Ended
     }
 
-    fn next_done(&mut self, tick: Duration) -> Option<Done> {
+    fn next(&mut self, tick: Duration) -> Option<drive::Event> {
         if let Some(d) = self.cut.pop_front() {
-            return Some(d);
+            return Some(drive::Event::Done(d));
         }
         let deadline = self.secs() + tick.as_secs_f64();
         assert!(
@@ -659,7 +659,9 @@ impl World for SimWorld<'_> {
                 self.lost.remove(&ticket);
                 let on = &self.profiles[self.going[&ticket].on.ix()].name;
                 let why = format!("{on} stopped answering");
-                return Some(self.done(ticket, Err(JobError::Lost(why))));
+                return Some(drive::Event::Done(
+                    self.done(ticket, Err(JobError::Lost(why))),
+                ));
             }
             if let Some(o) = self.knobs.outage
                 && !self.gone
@@ -678,16 +680,16 @@ impl World for SimWorld<'_> {
                 limit = limit.min(o.from);
             }
             match self.model.step(limit) {
-                Some((_, Event::Built(ticket))) => {
+                Some((_, Step::Built(ticket))) => {
                     let g = &self.going[&ticket];
                     let (on, node) = (g.on, g.node);
                     let outs = self.outs[node.ix()].clone();
                     self.held[on.ix()].extend(outs);
                     let cpu = self.going[&ticket].cpu;
                     let used = Usage::Daemon(Reported::cpu_only(Duration::from_secs_f64(cpu)));
-                    return Some(self.done(ticket, Ok(Ran::Daemon(used))));
+                    return Some(drive::Event::Done(self.done(ticket, Ok(Ran::Daemon(used)))));
                 }
-                Some((_, Event::Staged(_))) => {}
+                Some((_, Step::Staged(_))) => {}
                 None => {
                     if self.secs() >= self.next_sample - 1e-9 {
                         self.sample();

@@ -15,7 +15,7 @@ fn a_build_that_fails_in_ram_is_built_again_on_disk_and_kept_there() {
         ("unknown", K::Build, &[], 10.0, 1.0),
         ("too-big", K::Build, &[], 10.0, 1.0),
     ];
-    let (mut plan, mut drvs) = plan_of(spec);
+    let (mut plan, mut drvs) = plan_of(spec, &[]);
     let mut home = Profile::new(
         "daemon".into(),
         Resources {
@@ -54,7 +54,7 @@ fn a_build_that_fails_in_ram_is_built_again_on_disk_and_kept_there() {
     let rank = crate::cost::ranks(
         &plan,
         |n| estimates[0][n.ix()].duration,
-        &crate::cost::Publishing::none(),
+        &crate::cost::Publishing::of(&plan, &history),
     );
     let holdings = Mutex::new(Holdings::new(1));
     let mut world = Scripted {
@@ -65,6 +65,8 @@ fn a_build_that_fails_in_ram_is_built_again_on_disk_and_kept_there() {
         holdings: &holdings,
         answered: BTreeSet::new(),
         going: BTreeMap::new(),
+        meta: &[],
+        publishing: BTreeMap::new(),
         growths: VecDeque::new(),
     };
     let report = run(
