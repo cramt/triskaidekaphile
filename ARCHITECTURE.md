@@ -76,24 +76,35 @@ DRV paths
   memory and block I/O from it. `procfs.rs` is the cpu fallback: the daemon
   worker's reaped-children counters. `usage.rs` says which of these
   measured a job, and so which fields it has; over ssh and grpc only the
-  CPU the daemon logs as `nix.build.result` (`stringly-results`).
+  CPU the daemon logs as `nix.build.result` (`stringly-results`). With
+  `pipelined-outputs` too, each `nix.build.output-published` reaches the
+  caller of `build_paths_with` while the build op is still in flight.
+- `pipeline.rs`: what a build may publish before it ends
+  (docs/research/pipelined-derivations.md). `Declared` is a build's
+  outputs, `OutputSet` some of them as bits (made only from a `Declared`),
+  and `Reads` what an edge needs of its dependency: some outputs of a
+  build, or the whole of anything else.
 - `plan.rs`: classifies a closure against one store. It decides derivations
   consumers first, then expands each substituted path's missing references
   into nodes. `worth_prefetching` and `add_prefetches` add prefetch nodes.
+  An edge (`Dep`) says which outputs of a build its consumer reads.
   Its `StoreQuery` trait is the seam for tests.
 - `prefetch.rs`: substituters from `nix.conf`, signed narinfos, and the
   per-run `file://` NAR cache the home daemon imports from.
 - `cost.rs`: `Resources` (cpu, memory, network slots, disk operations per
   second), `Lane` (which budget a job is charged to), `Estimate` (charge,
   duration, and where they came from), the priors, and the critical-path
-  rank.
+  rank, which costs an edge that reads only early outputs at the share of
+  its producer's run they come at (`Publishing`).
 - `history.rs`: the JSON history file. Jobs are keyed on kind, system,
   pname and shape, then on pname and role, then on shape alone. Cpu and
   disk operations are kept with the wall time of the runs that measured
   them (`Rate`); a version 1 file is migrated on load. Runs whose build
   dir was in RAM keep their memory peak apart (`Sample::ram`), since it
   counts their scratch, and a run that failed in RAM marks the job for
-  disk on that host (`Footprint::Refused`). Times are in
+  disk on that host (`Footprint::Refused`). When in its build a job
+  published each output early is kept per output, as a share of the
+  build. Times are in
   the seconds of a speed-1.0 host. Links (download, copy and unpack rates)
   are keyed on host. A host's speed is not history: it is probed each run
   (`executor::Machine::speed`).
@@ -104,11 +115,14 @@ DRV paths
   build first and then moves it to RAM only if the tmpfs and the memory
   have room (`Scheduler::scratch_in_ram`), so RAM never makes a build wait.
 - `sched.rs`: the scheduler core, with no IO and no clock. It holds job
-  states (`Blocked`, `Ready`, `Running`, `Done`), executor usage and health,
+  states (`Blocked`, `Ready`, `Running` with what it has published,
+  `Done`), executor usage and health,
   admission, failure propagation, and the way back: a job put back after a
   lost connection, and finished jobs reopened when their outputs were lost.
   A running job may have a second run on another executor (a backed-up
-  straggler); either run can complete it. A placer function decides where a
+  straggler); either run can complete it. A job is ready once each
+  dependency has what its edge reads: finished, or published those
+  outputs (`publish`); a failed job keeps what it published. A placer function decides where a
   ready job goes. Tested by simulation.
 - `place.rs`: the multi-executor cost model. A candidate costs
   `wait + ship + run × crowding`, crowding from 1.5 charged cores per
@@ -142,7 +156,8 @@ DRV paths
   evaluator's growths, joins machines, reads their room, withdraws what an
   owner wants back, admits and places, and starts races; `finish` handles a
   run that ended, wins and cancels, losses and requeues, and records what
-  it measured into history. Every 5 s it also looks for stragglers, starts
+  it measured into history; `publish` handles an output a run published
+  before it ended: held where it ran, and its readers ready. Every 5 s it also looks for stragglers, starts
   their second runs, and cancels whichever run of a job loses. The head of
   the critical path is hedged on a second machine when that is likely to
   finish sooner, though a build nothing has measured is not hedged onto a

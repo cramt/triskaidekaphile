@@ -313,7 +313,9 @@ The split went in as designed, with these differences:
   and `watched` (read once, at the start, and by the "nothing runs" check),
   `look_for` apart from `answered` (setup asks without looking again),
   `feed` returning `Feed::{Growth, Empty, Ended}` in place of `growth`,
-  `copy_roots_home`, `next_done`, and `settle`. `settle` joins every job
+  `copy_roots_home`, `next_done` (since 2026-12-13 `next`, which hands
+  back a run's end or an output it published before it ended:
+  docs/research/pipelined-derivations.md), and `settle`. `settle` joins every job
   thread before the roots are copied home, which `thread::scope` did when
   it ended; without it the copy could overlap a cancelled run still
   cutting its connection.

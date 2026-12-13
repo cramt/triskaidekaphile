@@ -72,6 +72,15 @@ local cache, where that beats letting the daemon stream them.
 **Milestone 2 (several executors): works, benched on luna and Callisto.**
 See [Milestone 2 status](#milestone-2-status).
 
+**Pipelined derivations: tk's side built, not run against a daemon.** A
+dependent that reads only outputs a build publishes early starts on them,
+on any machine, while the build goes on; history learns when each output
+comes and the critical path uses it. It waits on a daemon patched to the
+contract in
+[docs/research/pipelined-derivations.md](docs/research/pipelined-derivations.md),
+and is tested so far against fake daemons, a scripted world and the
+simulator. Against a stock daemon nothing changes.
+
 ## Bench numbers
 
 **Big builds, two machines** (`bench/pool.sh`, `bench/mixed.nix`: the

@@ -1,6 +1,6 @@
 # Pipelined derivations: starting dependents before a build ends
 
-Research and design, 2026-12-11; API section 2026-12-13. Nothing here is built or measured yet.
+Research and design, 2026-12-11; API section 2026-12-13. triskaidekaphile's side of the contract is built (2026-12-13, "triskaidekaphile's side" below) and tested only against fake daemons and modelled machines: no patched daemon exists yet. Nothing is measured.
 
 ## The gap
 
@@ -167,6 +167,86 @@ op's log stream, once the output is valid:
 A client that didn't negotiate it gets nothing new. A patched
 `nix-daemon --stdio` proxy (ssh-ng) negotiates it upstream and forwards
 the field. The final `nix.build.result` still lists every output.
+
+## triskaidekaphile's side (built 2026-12-13)
+
+Tested against a fake daemon (`src/worker/mod.rs`), a scripted world
+(`src/drive/tests.rs`, scenario `pipelined`), the scheduler on its own
+(`src/sched.rs`) and the simulator (`src/sim/world.rs`). Not run against
+a daemon: the patch isn't there yet.
+
+- **Worker.** The client offers `pipelined-outputs` with
+  `stringly-results` (`Connection::pipelined` is true only when the daemon
+  takes both). `stderr_loop` parses `nix.build.output-published` into
+  `worker::Published` and hands it to the caller of `build_paths_with` as
+  it arrives, before the op's reply. Over ssh-ng and a chroot store's
+  `nix-daemon --stdio` the negotiation is with the patched proxy, which
+  forwards the field. A grpc store needs nothing extra: nix-grpc-store
+  tunnels the worker protocol's bytes to the daemon's socket, so the
+  feature is negotiated with the daemon itself. A stock daemon on any of
+  them sends nothing new, and tk behaves as before.
+- **Nothing marks a derivation pipelined.** tk does not read
+  `builder-rpc-v0` or any attribute to decide what may come early. Every
+  input-addressed build may publish any output it declares
+  (`pipeline::Declared`, up to 64 outputs), and what it does is learned from
+  the messages and from history. A fixed-output fetch, a substitute and a
+  prefetch have everything at the end.
+- **Placement.** A native pipelined derivation has `builder-rpc-v0` in
+  `requiredSystemFeatures`, and tk places it as it places a `kvm` build:
+  only on an executor whose `system-features` (from `nix config show` on
+  that machine, home included) has it (`Platform::can_build`). If none
+  does, the job fails as `no executor that is up builds … with
+  builder-rpc-v0`. A machine's description is remembered between runs and
+  refreshed in the background (`executor::describe_in_background`), so the
+  first run after a daemon gains the feature plans from the old
+  description.
+- **Edges.** A plan edge says what it reads (`plan::Dep`,
+  `pipeline::Reads`): the outputs a consumer names of a build, or the
+  whole of anything else.
+- **Scheduler.** A running job's published outputs are in its state
+  (`State::Running { published }`), and a failed job's in its outcome
+  (`Outcome::Failed { kept }`). A job is ready once every edge has what it
+  reads: the dependency finished, or published those outputs. A second
+  run's publish of an output already published (a race or a hedge) counts
+  once (`Publish::Again`). When a producer fails, jobs already started on
+  its published outputs run on, jobs ready on them stay ready, and only
+  jobs that needed more of it are skipped. When a run is put back
+  (`requeue`), what it published is forgotten and jobs ready only on it
+  wait again for the next run to publish it, because the store that holds
+  it may be the one that went away.
+- **Driver.** The world hands back `drive::Event::Published` as it comes
+  (`World::next`). The path is marked held on the run's executor, so a
+  dependent placed elsewhere stages it from there with the usual copy, and
+  the placer's ship term costs the copy. A root output published away
+  from home is copied home early. The record gets a `publish` event
+  (`node`, `on`, `ticket`, `output`, `first`, `ready`).
+- **History and the critical path.** When a run wins, the share of its
+  build time (staging aside) at which it published each output is
+  recorded per output under the job tiers without a host
+  (`History::record_published`). An output no run published early has no
+  share, and is taken to come at the end. `cost::ranks` costs an edge that
+  reads only early outputs at that share of its producer
+  (`cost::Publishing`), so the critical path through a crate graph is its
+  metadata chain plus the last codegen.
+- **Simulator.** A replayed build publishes each output at the share its
+  history has (`model::Model::start_marked`). A DAG file can give a node
+  outputs besides `out` (`attrs.NAME.outputs`) and an edge the outputs it
+  reads (`reads.NAME.DEP`), and `Truth::given` builds a truth for a graph
+  no set recorded. In `a_pipelined_crate_chain_is_predicted_from_when_each_crate_publishes`,
+  three crates of 100 s in a chain with their metadata 40% in, plus a 10 s
+  link, replay in 190 s against 310 s. That is the model's arithmetic on
+  made-up times, not a measurement.
+
+Not built yet:
+
+- The run record's plan doesn't list a node's outputs or an edge's reads,
+  so a recorded pipelined run can't yet be replayed from its record alone.
+- A publish share is only updated by runs that publish early. A build that
+  stops publishing an output early keeps its old share until history is
+  cleared.
+- A failed producer's kept outputs on a machine that is then lost are not
+  reopened: a job that reads them fails staging, is requeued, and fails
+  after `max_attempts`.
 
 ## What it needs from us
 
