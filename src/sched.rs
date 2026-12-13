@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use crate::cost::{Estimate, Lane, Resources};
+use crate::pipeline::OutputSet;
 use crate::plan::{Dep, NodeId, Plan};
 
 /// An index into the executor table. Only `Scheduler::new` hands them out,
@@ -28,7 +29,11 @@ impl ExecutorId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Succeeded,
-    Failed,
+    /// What it published before it failed stays valid
+    /// (`crate::pipeline`), and a job that reads only that still runs.
+    Failed {
+        kept: OutputSet,
+    },
     /// Never ran, because a dependency failed.
     Skipped,
     /// Never ran, because no root turned out to need it: it was planned
@@ -45,8 +50,34 @@ pub enum State {
     Ready,
     /// On one executor or several (`Scheduler::runs`): a job can be raced,
     /// and whichever run finishes first completes it (`crate::run`).
-    Running,
+    /// `published` is what any of its runs has published so far: a job
+    /// that reads only those may start. Only a running job publishes, so
+    /// a job put back (`requeue`) forgets them, and so does every job that
+    /// was waiting for them.
+    Running {
+        published: OutputSet,
+    },
     Done(Outcome),
+}
+
+impl State {
+    /// Running, whatever it has published.
+    pub fn running(self) -> bool {
+        matches!(self, State::Running { .. })
+    }
+}
+
+/// What `Scheduler::publish` made of an output a run published.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Publish {
+    /// New: these jobs became ready on it.
+    First { ready: usize },
+    /// Another run of the job published it first (a race or a hedge): the
+    /// same input-addressed path, now in a second store.
+    Again,
+    /// The job is not running: the run was cancelled or put back before
+    /// this came in. The output is valid where it ran all the same.
+    Stale,
 }
 
 /// One executor's attempt at a running job, and what it was charged there.
@@ -243,7 +274,7 @@ impl Scheduler {
         self.state
             .iter()
             .zip(&self.rank)
-            .filter(|(s, _)| matches!(s, State::Ready | State::Running))
+            .filter(|(s, _)| matches!(s, State::Ready | State::Running { .. }))
             .map(|(_, &r)| r)
             .max()
             .unwrap_or_default()
@@ -331,7 +362,9 @@ impl Scheduler {
                     e.used = e.used + est.charge;
                     e.running += 1;
                     self.ready.remove(&key);
-                    self.state[node.ix()] = State::Running;
+                    self.state[node.ix()] = State::Running {
+                        published: OutputSet::NONE,
+                    };
                     self.runs[node.ix()] = vec![Run { on, est, ram: None }];
                     admitted.push(Admission { node, on, est });
                 }
@@ -345,7 +378,9 @@ impl Scheduler {
                 } => {}
                 Placement::Nowhere => {
                     self.ready.remove(&key);
-                    self.state[node.ix()] = State::Done(Outcome::Failed);
+                    self.state[node.ix()] = State::Done(Outcome::Failed {
+                        kept: OutputSet::NONE,
+                    });
                     self.left -= 1;
                     self.skip_dependents(node);
                     self.nowhere.push(node);
@@ -393,8 +428,8 @@ impl Scheduler {
             let broken = n.deps.iter().any(|d| {
                 matches!(
                     self.state[d.node.ix()],
-                    State::Done(Outcome::Failed | Outcome::Skipped | Outcome::Unwanted)
-                )
+                    State::Done(Outcome::Failed { .. } | Outcome::Skipped | Outcome::Unwanted)
+                ) && !self.has(d)
             });
             if broken {
                 self.state.push(State::Done(Outcome::Skipped));
@@ -417,7 +452,7 @@ impl Scheduler {
                     self.ready.remove(&(Reverse(self.rank[n.ix()]), n));
                 }
                 State::Blocked { .. } => {}
-                State::Running | State::Done(_) => continue,
+                State::Running { .. } | State::Done(_) => continue,
             }
             self.state[n.ix()] = State::Done(Outcome::Unwanted);
             self.left -= 1;
@@ -449,9 +484,14 @@ impl Scheduler {
 
     /// A running job that did not fail on its own account (its executor, or
     /// a store it copied from, went away) goes back to be placed again.
+    ///
+    /// What it published is forgotten, and a job that was ready only for
+    /// it waits again, for the next run to publish it: the store that
+    /// holds it may be the one that went away. One already running keeps
+    /// going, and fails staging if it had not got it yet.
     pub fn requeue(&mut self, node: NodeId) {
         assert!(
-            self.state[node.ix()] == State::Running && self.runs[node.ix()].len() == 1,
+            self.state[node.ix()].running() && self.runs[node.ix()].len() == 1,
             "{node:?} requeued while {:?} on {:?}",
             self.state[node.ix()],
             self.runs[node.ix()]
@@ -460,6 +500,27 @@ impl Scheduler {
             self.release(r);
         }
         self.set_waiting(node);
+        self.recount_dependents(node, true);
+    }
+
+    /// Outputs `outputs` of the running `node` are valid on the executor a
+    /// run of it published them from. Jobs waiting only for those (and
+    /// what is already done) become ready while `node` builds on.
+    pub fn publish(&mut self, node: NodeId, outputs: OutputSet) -> Publish {
+        let State::Running { published } = self.state[node.ix()] else {
+            return Publish::Stale;
+        };
+        if published.covers(outputs) {
+            return Publish::Again;
+        }
+        self.state[node.ix()] = State::Running {
+            published: published.with(outputs),
+        };
+        let before = self.ready.len();
+        self.recount_dependents(node, false);
+        Publish::First {
+            ready: self.ready.len() - before,
+        }
     }
 
     /// Where `node` is running, one run per executor.
@@ -471,10 +532,10 @@ impl Scheduler {
     /// running yet. The others keep going; whichever finishes first
     /// completes the job.
     pub fn race(&mut self, node: NodeId, on: ExecutorId, est: Estimate) {
-        assert_eq!(
-            self.state[node.ix()],
-            State::Running,
-            "{node:?} raced while not running"
+        assert!(
+            self.state[node.ix()].running(),
+            "{node:?} raced while {:?}",
+            self.state[node.ix()]
         );
         assert!(
             self.runs[node.ix()].iter().all(|r| r.on != on),
@@ -577,13 +638,39 @@ impl Scheduler {
         }
     }
 
-    /// Ready or blocked, from how many of its dependencies are not done.
+    /// Whether the store has what the edge `d` reads: its job finished, or
+    /// published those outputs before it ends or failed.
+    fn has(&self, d: &Dep) -> bool {
+        match self.state[d.node.ix()] {
+            State::Done(Outcome::Succeeded) => true,
+            State::Running { published }
+            | State::Done(Outcome::Failed {
+                kept: published, ..
+            }) => d.reads.met_by(published),
+            State::Blocked { .. }
+            | State::Ready
+            | State::Done(Outcome::Skipped | Outcome::Unwanted) => false,
+        }
+    }
+
+    /// Counts again what each job waiting on `n` waits for, after `n`
+    /// changed; with `ready_too`, a job ready on what `n` published too.
+    fn recount_dependents(&mut self, n: NodeId, ready_too: bool) {
+        for i in 0..self.dependents_of[n.ix()].len() {
+            let d = self.dependents_of[n.ix()][i];
+            match self.state[d.ix()] {
+                State::Blocked { .. } => self.set_waiting(d),
+                State::Ready if ready_too => self.set_waiting(d),
+                _ => {}
+            }
+        }
+    }
+
+    /// Ready or blocked, from how many of its dependencies lack what it
+    /// reads of them.
     fn set_waiting(&mut self, n: NodeId) {
         self.ready.remove(&(Reverse(self.rank[n.ix()]), n));
-        let waiting = self.deps_of[n.ix()]
-            .iter()
-            .filter(|d| self.state[d.node.ix()] != State::Done(Outcome::Succeeded))
-            .count() as u32;
+        let waiting = self.deps_of[n.ix()].iter().filter(|d| !self.has(d)).count() as u32;
         if waiting == 0 {
             self.state[n.ix()] = State::Ready;
             self.ready.insert((Reverse(self.rank[n.ix()]), n));
@@ -602,41 +689,43 @@ impl Scheduler {
 
     /// Records the end of a running job and unblocks what it was holding.
     /// Its other runs are released too: the driver cancels them.
+    ///
+    /// A failed job keeps what it published: a job already started on it
+    /// runs on, one ready on it stays ready, and one that reads only that
+    /// waits for its other inputs. Only the jobs that needed more of it are
+    /// skipped.
     pub fn complete(&mut self, node: NodeId, ok: bool) {
-        assert_eq!(
-            self.state[node.ix()],
-            State::Running,
-            "{node:?} completed while not running"
-        );
+        let State::Running { published } = self.state[node.ix()] else {
+            panic!("{node:?} completed while {:?}", self.state[node.ix()]);
+        };
         for r in std::mem::take(&mut self.runs[node.ix()]) {
             self.release(r);
         }
         self.left -= 1;
         if ok {
             self.state[node.ix()] = State::Done(Outcome::Succeeded);
-            for i in 0..self.dependents_of[node.ix()].len() {
-                let d = self.dependents_of[node.ix()][i];
-                if let State::Blocked { waiting } = &mut self.state[d.ix()] {
-                    *waiting -= 1;
-                    if *waiting == 0 {
-                        self.state[d.ix()] = State::Ready;
-                        self.ready.insert((Reverse(self.rank[d.ix()]), d));
-                    }
-                }
-            }
+            self.recount_dependents(node, false);
         } else {
-            self.state[node.ix()] = State::Done(Outcome::Failed);
+            self.state[node.ix()] = State::Done(Outcome::Failed { kept: published });
             self.skip_dependents(node);
         }
     }
 
+    /// Skips every job waiting on `node`, which will never finish, that
+    /// needs of it what it does not have, and so on up.
     fn skip_dependents(&mut self, node: NodeId) {
-        let mut todo = self.dependents_of[node.ix()].clone();
-        while let Some(d) = todo.pop() {
-            if let State::Blocked { .. } = self.state[d.ix()] {
-                self.state[d.ix()] = State::Done(Outcome::Skipped);
-                self.left -= 1;
-                todo.extend(self.dependents_of[d.ix()].iter().copied());
+        let mut todo = vec![node];
+        while let Some(n) = todo.pop() {
+            for i in 0..self.dependents_of[n.ix()].len() {
+                let d = self.dependents_of[n.ix()][i];
+                let short = self.deps_of[d.ix()]
+                    .iter()
+                    .any(|e| e.node == n && !self.has(e));
+                if short && matches!(self.state[d.ix()], State::Blocked { .. }) {
+                    self.state[d.ix()] = State::Done(Outcome::Skipped);
+                    self.left -= 1;
+                    todo.push(d);
+                }
             }
         }
     }
@@ -661,8 +750,10 @@ pub fn first_fit(
 mod tests {
     use super::*;
     use crate::cost::Source;
+    use crate::pipeline::{Declared, Reads};
     use crate::plan::{Class, Node};
     use crate::store::path::DrvPath;
+    use crate::store::path::OutputName;
     use std::collections::BTreeMap;
 
     #[derive(Clone, Copy)]
@@ -1114,7 +1205,12 @@ mod tests {
         });
         assert_eq!(admitted.len(), 1);
         assert_eq!(s.take_nowhere(), [NodeId(0)]);
-        assert_eq!(s.state(NodeId(0)), State::Done(Outcome::Failed));
+        assert_eq!(
+            s.state(NodeId(0)),
+            State::Done(Outcome::Failed {
+                kept: OutputSet::NONE
+            })
+        );
         assert_eq!(s.state(NodeId(1)), State::Done(Outcome::Skipped));
         s.complete(NodeId(2), true);
         assert!(s.finished());
@@ -1185,6 +1281,264 @@ mod tests {
         assert!(s.finished());
     }
 
+    /// Gives build `producer` the outputs `meta` and `out`. Each of
+    /// `meta_readers` reads only `meta` of it, as a crate's compile reads
+    /// only its dependencies' metadata; its other dependents read `out`.
+    fn pipelined(p: &mut Plan, producer: usize, meta_readers: &[usize]) -> (OutputSet, OutputSet) {
+        let names = ["meta", "out"].map(|n| OutputName::new(n).unwrap());
+        let declared = Declared::new(&names.iter().cloned().collect()).unwrap();
+        let (meta, out) = (
+            declared.one(&names[0]).unwrap(),
+            declared.one(&names[1]).unwrap(),
+        );
+        p.nodes[producer].outputs = Some(declared);
+        for (i, n) in p.nodes.iter_mut().enumerate() {
+            for d in n.deps.iter_mut().filter(|d| d.node.ix() == producer) {
+                d.reads = Reads::Outputs(if meta_readers.contains(&i) { meta } else { out });
+            }
+        }
+        (meta, out)
+    }
+
+    fn names(p: &Plan, a: &[Admission]) -> Vec<String> {
+        a.iter().map(|a| p.node(a.node).pname.clone()).collect()
+    }
+
+    #[test]
+    fn a_job_that_reads_only_a_published_output_starts_before_its_producer_ends() {
+        // lib -> app (compiles against lib's metadata) -> bin (links lib)
+        let mut p = plan_of(&[
+            ("lib", K::Build, &[]),
+            ("app", K::Build, &[0]),
+            ("bin", K::Build, &[0, 1]),
+        ]);
+        let (meta, out) = pipelined(&mut p, 0, &[1]);
+        let ests = [est(Lane::Cpu, 1000, 10); 3];
+        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let mut s = Scheduler::new(&p, rank, &[CAP]);
+        assert_eq!(names(&p, &s.admit(first_fit(|n, _| ests[n.ix()]))), ["lib"]);
+        assert!(s.admit(first_fit(|n, _| ests[n.ix()])).is_empty());
+        assert_eq!(s.publish(NodeId(0), meta), Publish::First { ready: 1 });
+        assert_eq!(
+            s.state(NodeId(0)),
+            State::Running { published: meta },
+            "lib builds on"
+        );
+        assert_eq!(s.state(NodeId(2)), State::Blocked { waiting: 2 });
+        assert_eq!(names(&p, &s.admit(first_fit(|n, _| ests[n.ix()]))), ["app"]);
+        // the same output again, as a hedged run of lib would publish it
+        assert_eq!(s.publish(NodeId(0), meta), Publish::Again);
+        s.complete(NodeId(1), true);
+        assert_eq!(
+            s.state(NodeId(2)),
+            State::Blocked { waiting: 1 },
+            "bin links lib's out"
+        );
+        assert_eq!(s.publish(NodeId(0), out), Publish::First { ready: 1 });
+        assert_eq!(s.state(NodeId(2)), State::Ready);
+        s.complete(NodeId(0), true);
+        assert_eq!(s.publish(NodeId(0), out), Publish::Stale);
+        assert_eq!(s.state(NodeId(2)), State::Ready);
+        assert_eq!(names(&p, &s.admit(first_fit(|n, _| ests[n.ix()]))), ["bin"]);
+        s.complete(NodeId(2), true);
+        assert!(s.finished());
+    }
+
+    /// `simulate`, with each job that has an entry in `meta_at` publishing
+    /// its `meta` that many seconds after it starts.
+    fn simulate_pipelined(
+        plan: &Plan,
+        ests: &[Estimate],
+        meta: OutputSet,
+        meta_at: &BTreeMap<usize, u64>,
+    ) -> Duration {
+        let rank = crate::cost::ranks(plan, |n| ests[n.ix()].duration);
+        let mut s = Scheduler::new(plan, rank, &[CAP]);
+        let mut now = Duration::ZERO;
+        // (when, 0 publishes and 1 ends, which)
+        let mut events: BTreeMap<(Duration, u8, NodeId), ()> = BTreeMap::new();
+        while !s.finished() {
+            for a in s.admit(first_fit(|n, _| ests[n.ix()])) {
+                events.insert((now + a.est.duration, 1, a.node), ());
+                if let Some(&t) = meta_at.get(&a.node.ix()) {
+                    events.insert((now + Duration::from_secs(t), 0, a.node), ());
+                }
+            }
+            let (&(t, kind, n), _) = events.iter().next().expect("scheduler stuck");
+            events.remove(&(t, kind, n));
+            now = t;
+            match kind {
+                0 => drop(s.publish(n, meta)),
+                _ => s.complete(n, true),
+            }
+        }
+        now
+    }
+
+    #[test]
+    fn a_chain_of_crates_takes_its_metadata_chain_plus_the_last_codegen() {
+        // c0 <- c1 <- c2 <- bin: each crate 10 s with its metadata at 4 s,
+        // each compile reading its dependency's metadata, bin linking all
+        let mut p = plan_of(&[
+            ("c0", K::Build, &[]),
+            ("c1", K::Build, &[0]),
+            ("c2", K::Build, &[1]),
+            ("bin", K::Build, &[0, 1, 2]),
+        ]);
+        let mut meta = OutputSet::NONE;
+        for c in 0..3 {
+            // bin links: it reads each crate's out
+            let compiles: &[usize] = if c < 2 { &[c + 1] } else { &[] };
+            meta = pipelined(&mut p, c, compiles).0;
+        }
+        let ests = [est(Lane::Cpu, 1000, 10); 4];
+        let at: BTreeMap<usize, u64> = (0..3).map(|c| (c, 4)).collect();
+        assert_eq!(
+            simulate_pipelined(&p, &ests, meta, &at),
+            Duration::from_secs(4 + 4 + 10 + 10),
+            "c2 starts at 8, ends at 18, then bin"
+        );
+        // with nothing published early, it is the sum of the builds
+        assert_eq!(
+            simulate_pipelined(&p, &ests, meta, &BTreeMap::new()),
+            Duration::from_secs(40)
+        );
+    }
+
+    #[test]
+    fn a_producer_that_fails_after_publishing_keeps_what_it_published() {
+        // lib publishes meta, then fails. app reads its meta and starts;
+        // doc reads its meta and waits on slow too; bin needs lib's out
+        let mut p = plan_of(&[
+            ("lib", K::Build, &[]),
+            ("app", K::Build, &[0]),
+            ("bin", K::Build, &[0]),
+            ("slow", K::Build, &[]),
+            ("doc", K::Build, &[0, 3]),
+            ("doc-index", K::Build, &[4]),
+            ("tool", K::Build, &[2]),
+        ]);
+        let (meta, _) = pipelined(&mut p, 0, &[1, 4]);
+        let ests = [est(Lane::Cpu, 1000, 10); 9];
+        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let mut s = Scheduler::new(&p, rank, &[CAP]);
+        assert_eq!(s.admit(first_fit(|n, _| ests[n.ix()])).len(), 2);
+        assert_eq!(s.publish(NodeId(0), meta), Publish::First { ready: 1 });
+        // app is ready, and not started when lib fails
+        s.complete(NodeId(0), false);
+        assert_eq!(
+            s.state(NodeId(0)),
+            State::Done(Outcome::Failed { kept: meta })
+        );
+        assert_eq!(
+            s.state(NodeId(1)),
+            State::Ready,
+            "lib's meta is still valid"
+        );
+        assert_eq!(s.state(NodeId(2)), State::Done(Outcome::Skipped));
+        assert_eq!(s.state(NodeId(6)), State::Done(Outcome::Skipped), "and up");
+        assert_eq!(s.state(NodeId(4)), State::Blocked { waiting: 1 });
+        assert_eq!(s.state(NodeId(5)), State::Blocked { waiting: 1 });
+        assert_eq!(names(&p, &s.admit(first_fit(|n, _| ests[n.ix()]))), ["app"]);
+        s.complete(NodeId(1), true);
+        s.complete(NodeId(3), true);
+        assert_eq!(s.state(NodeId(4)), State::Ready);
+        // and a job that arrives later reading lib's meta is not skipped
+        let mut grown = p.clone();
+        for n in plan_of(&[
+            ("lib", K::Build, &[]),
+            ("app", K::Build, &[0]),
+            ("bin", K::Build, &[0]),
+            ("slow", K::Build, &[]),
+            ("doc", K::Build, &[0, 3]),
+            ("doc-index", K::Build, &[4]),
+            ("tool", K::Build, &[2]),
+            ("late-meta", K::Build, &[0]),
+            ("late-out", K::Build, &[0]),
+        ])
+        .nodes
+        .into_iter()
+        .skip(7)
+        {
+            grown.append(n);
+        }
+        grown.nodes[7].deps[0].reads = Reads::Outputs(meta);
+        grown.nodes[8].deps[0].reads = p.nodes[2].deps[0].reads;
+        s.grow(&grown, vec![Duration::ZERO; 9]);
+        assert_eq!(s.state(NodeId(7)), State::Ready);
+        assert_eq!(s.state(NodeId(8)), State::Done(Outcome::Skipped));
+        while !s.finished() {
+            let admitted = s.admit(first_fit(|n, _| ests[n.ix()]));
+            assert!(!admitted.is_empty(), "stuck");
+            for a in admitted {
+                s.complete(a.node, true);
+            }
+        }
+    }
+
+    #[test]
+    fn a_requeued_producer_publishes_again_before_its_readers_start() {
+        // lib's run is lost after it published meta: app, ready on it, waits
+        // again; other also waits on x, and is not counted twice
+        let mut p = plan_of(&[
+            ("lib", K::Build, &[]),
+            ("app", K::Build, &[0]),
+            ("x", K::Build, &[]),
+            ("other", K::Build, &[0, 2]),
+        ]);
+        let (meta, _) = pipelined(&mut p, 0, &[1, 3]);
+        let ests = [est(Lane::Cpu, 1000, 10); 4];
+        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let mut s = Scheduler::new(&p, rank, &[CAP]);
+        assert_eq!(s.admit(first_fit(|n, _| ests[n.ix()])).len(), 2);
+        s.publish(NodeId(0), meta);
+        assert_eq!(s.state(NodeId(1)), State::Ready);
+        assert_eq!(s.state(NodeId(3)), State::Blocked { waiting: 1 });
+        s.requeue(NodeId(0));
+        assert_eq!(s.state(NodeId(0)), State::Ready);
+        assert_eq!(s.state(NodeId(1)), State::Blocked { waiting: 1 });
+        assert_eq!(s.state(NodeId(3)), State::Blocked { waiting: 2 });
+        assert_eq!(names(&p, &s.admit(first_fit(|n, _| ests[n.ix()]))), ["lib"]);
+        assert_eq!(s.publish(NodeId(0), meta), Publish::First { ready: 1 });
+        assert_eq!(s.state(NodeId(3)), State::Blocked { waiting: 1 });
+        s.complete(NodeId(2), true);
+        assert_eq!(s.state(NodeId(3)), State::Ready);
+        let mut done = 0;
+        while !s.finished() {
+            for a in s.admit(first_fit(|n, _| ests[n.ix()])) {
+                s.complete(a.node, true);
+                done += 1;
+            }
+            if s.state(NodeId(0)).running() {
+                s.complete(NodeId(0), true);
+                done += 1;
+            }
+        }
+        assert_eq!(done, 3, "app, other and lib, each once");
+    }
+
+    #[test]
+    fn a_hedged_producer_counts_its_first_publish() {
+        let mut p = plan_of(&[("lib", K::Build, &[]), ("app", K::Build, &[0])]);
+        let (meta, out) = pipelined(&mut p, 0, &[1]);
+        let ests = [est(Lane::Cpu, 1000, 10); 2];
+        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let mut s = Scheduler::new(&p, rank, &[CAP, CAP]);
+        s.admit(first_fit(|n, _| ests[n.ix()]));
+        s.race(NodeId(0), ExecutorId(1), ests[0]);
+        assert_eq!(s.publish(NodeId(0), meta), Publish::First { ready: 1 });
+        // the other run publishes the same path, then the first fails
+        assert_eq!(s.publish(NodeId(0), meta), Publish::Again);
+        assert!(s.drop_run(NodeId(0), ExecutorId(0)));
+        assert_eq!(s.state(NodeId(0)), State::Running { published: meta });
+        assert_eq!(
+            s.publish(NodeId(0), meta.with(out)),
+            Publish::First { ready: 0 }
+        );
+        s.complete(NodeId(0), true);
+        assert_eq!(s.state(NodeId(1)), State::Ready);
+    }
+
     #[test]
     fn unwanted_jobs_that_have_not_started_never_will() {
         // a runs, b is ready, c waits on a: none is wanted after all
@@ -1201,7 +1555,7 @@ mod tests {
         );
         assert_eq!(s.admit(first_fit(|n, _| ests[n.ix()])).len(), 1);
         s.unwant(&[NodeId(0), NodeId(1), NodeId(2)]);
-        assert_eq!(s.state(NodeId(0)), State::Running);
+        assert!(s.state(NodeId(0)).running());
         assert_eq!(s.state(NodeId(1)), State::Done(Outcome::Unwanted));
         assert_eq!(s.state(NodeId(2)), State::Done(Outcome::Unwanted));
         assert_eq!(s.ready_count(), 0);
