@@ -212,7 +212,7 @@ let
     pkgs.runCommand "pipeline-publish-check" { nativeBuildInputs = [ publish ]; } ''
       export NIX_LOG=$PWD/log
       rmeta=/nix/store/00000000000000000000000000000000-foo-rmeta pipeline-publish rmeta
-      [ "$(cat log)" = "--extra-experimental-features nix-command store submit-output /nix/store/00000000000000000000000000000000-foo-rmeta rmeta" ]
+      [ "$(cat log)" = "--extra-experimental-features nix-command dynamic-derivations store submit-output /nix/store/00000000000000000000000000000000-foo-rmeta rmeta" ]
       st=0; pipeline-publish nosuch 2>err || st=$?; [ $st = 2 ]; grep -q 'no output' err
       st=0; pipeline-publish 'a b' 2>err || st=$?; [ $st = 2 ]
       st=0; pipeline-publish 2>err || st=$?; [ $st = 2 ]

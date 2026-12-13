@@ -168,7 +168,9 @@ let
         fi
         chmod -R u+w,u-s,g-s "''${!output}"
         prefix="''${!output}" runHook fixupOutput
-        ${publishCmd}
+        # explicit: a caller testing this function (`if ! on_rmeta`) turns
+        # errexit off inside it, and a refused publish must still fail the build
+        ${publishCmd} || return 1
         pipelinePublished[$output]=1
       }
     '';

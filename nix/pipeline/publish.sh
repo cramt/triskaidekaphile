@@ -27,5 +27,6 @@ if [ -z "$path" ]; then
   exit 2
 fi
 
-# upstream's own builder-rpc tests turn nix-command on for submit-output
-exec nix --extra-experimental-features nix-command store submit-output "$path" "$name"
+# upstream gates submit-output on dynamic-derivations in the client itself
+# (and nix-command for `nix store`), whatever the daemon allows
+exec nix --extra-experimental-features 'nix-command dynamic-derivations' store submit-output "$path" "$name"
