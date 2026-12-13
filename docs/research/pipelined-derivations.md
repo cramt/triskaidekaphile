@@ -150,7 +150,7 @@ again. The daemon refuses an undeclared output, one already submitted, a
 path not written, and an output that refers to a sibling output not yet
 submitted (a reference to itself is fine). An output already valid (a
 racing copy, a substitution) is accepted and the existing path kept.
-Outputs not submitted are registered at the end as today. Outputs
+Outputs not submitted are registered at the end as today. A refusal fails only the `submit-output` call, not the build: the library logs it and carries on, and the output is registered at the end, because publishing early is an optimisation and the happy path is what counts. Outputs
 submitted before a failure stay valid. Content-addressed builder-rpc
 derivations behave as upstream.
 

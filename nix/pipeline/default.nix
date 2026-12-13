@@ -168,9 +168,13 @@ let
         fi
         chmod -R u+w,u-s,g-s "''${!output}"
         prefix="''${!output}" runHook fixupOutput
-        # explicit: a caller testing this function (`if ! on_rmeta`) turns
-        # errexit off inside it, and a refused publish must still fail the build
-        ${publishCmd} || return 1
+        # Publishing early is only an optimisation: a daemon that refuses it
+        # (or a client missing a feature) leaves the output where it is, and
+        # it is registered when the build ends, as any output is. Fixups
+        # have run, so it counts as handled either way.
+        if ! ${publishCmd}; then
+          echo "pipelinePublish: '$output' not published early; it is registered when the build ends" >&2
+        fi
         pipelinePublished[$output]=1
       }
     '';

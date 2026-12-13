@@ -51,9 +51,9 @@ let
     requireBuilderRpc = false;
   });
 
-  # A daemon that refuses every publish: the crate's build must fail, not
-  # finish as an ordinary build with nothing published early (rustc_json
-  # calls the publish inside `if !`, where errexit is off)
+  # A daemon that refuses every publish: publishing early is only an
+  # optimisation, so the workspace still builds, every output registered at
+  # the end
   refused = workspace (mkPipeline {
     backend = "native";
     publish = pkgs.writeShellScriptBin "pipeline-publish" ''
@@ -62,14 +62,6 @@ let
     '';
     requireBuilderRpc = false;
   });
-  refusedFails =
-    let
-      failure = pkgs.testers.testBuildFailure refused.a;
-    in
-    pkgs.runCommand "pipeline-rust-refused-publish-fails" { } ''
-      grep -q 'refused by the test' ${failure}/testBuildFailure.log
-      touch $out
-    '';
 
   drvs = ws: lib.unique (lib.concatMap (n: map (o: ws.${n}.${o}.drvPath) (ws.${n}.outputs or [ "out" ])) [ "a" "m" "b" "c" ]);
   shimDrvs = lib.unique (
@@ -101,5 +93,5 @@ assert builtins.length (drvs native) == 4;
 {
   pipeline-rust-shim = check "shim" shim;
   pipeline-rust-native = check "native" native;
-  pipeline-rust-refused-publish-fails = refusedFails;
+  pipeline-rust-refused-publish-builds = check "refused" refused;
 }
