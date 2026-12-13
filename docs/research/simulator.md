@@ -1564,6 +1564,69 @@ Callisto goes at 50-75% in more than about 36% of cold runs.
 (`mixed3s_warm_up_builds_its_long_builds_once_each`) and the placer's
 (`builds_nothing_has_measured_spread_before_they_crowd`).
 
+#### Keeping unknown long builds apart
+
+mixed-cold1 (below, P13) put both long builds on luna at the start in 2
+rounds of 3. P13's "69 of 80" counted where they *won*, and by that count
+the bench split them in 3 of 3: in r2 and r3 cockatrice's hedge on
+Callisto won. What cost those rounds was the start. cockatrice's run on
+luna went on beside rhystic-tracker for 1,073 and 1,292 s until the
+Callisto copy won. `sim --cold` now counts both. With the fixed sim
+("Gate 2 from empty histories"), today's rule starts them apart in 29
+of 50 (mixed2) and 12 of 33 (mixed3) replays, 41 of 83, and they win
+apart in 71 of 83. So the replays were not far from the bench's 1 of 3
+on where they start.
+
+Nine variants of four ideas, each paired against today's rule over 50 salted seeds a set,
+judged in the fixed sim. "cold1" is mixed-cold1's six empty-history
+starts in their recorded order, 300 replays. Cold is each set's warm-up
+from an empty history; warm is from saved or rebuilt histories:
+
+| idea | cold1 | mixed2 | mixed3 | mixed-1 | today1 | two1 | full2 | three5 | set2 | 22 cold sets better / worse |
+|---|---|---|---|---|---|---|---|---|---|---|
+| no second unknown on a machine while one that can start it runs none (`empty`) | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | +12.2 | **-7.1** | +1.8 | 1 / 8 |
+| the same, counting only `enableParallelBuilding` unknowns | +1.9 | +0.1 | -0.5 | -0.1 | -0.9 | 0.0 | 0.0 | 0.0 | 0.0 | 0 / 0 |
+| onto the machine running the fewest unknowns of those that can start it (`fewest`) | **+12.0** | -0.1 | -3.8 | +0.2 | -5.7 | +2.4 | +21.5 | +1.2 | +8.8 | 3 / 8 |
+| an unknown sized at 3 cores, not 4 | -0.6 | +1.0 | -2.3 | +3.8 | +0.4 | +3.8 | -2.6 | +3.6 | +13.4 | 5 / 5 |
+| ...at 6 | +7.9 | +5.2 | -1.0 | +4.4 | +1.6 | +2.3 | +13.6 | -0.6 | +7.3 | 0 / 11 |
+| ...at 8 | +3.7 | +2.8 | +0.3 | +3.2 | -0.7 | +2.4 | +13.6 | +0.4 | +8.4 | 0 / 10 |
+| a parallel unknown crowds as 4 cores, not its 8-core charge | +1.2 | -2.3 | -3.6 | +2.3 | -1.3 | 0.0 | 0.0 | 0.0 | 0.0 | 0 / 0 |
+| a hedge of an unknown cuts the run it hedges where another unknown runs beside it | -0.2 | -1.3 | -0.6 | +1.7 | +8.2 | +2.1 | +30.8 | +11.1 | +6.1 | 1 / 20 |
+| ...always | +55.6 | +35.1 | +17.5 | +37.8 | +21.8 | +5.1 | +34.1 | +12.2 | +7.5 | 0 / 22 |
+
+Paired change in %, cold. Warm, every idea is 0.0 on mixed2's, mixed3's
+and wide-today1's saved starts, since nothing is unmeasured there. On the
+rebuilt histories: `empty` +5.4% on full2, `fewest` +6.6% on full2 and
++2.3% on mixed-1, the sizes +1.3 to +5.4% on full2 and two1, the move
++1.1 to +1.5% on full2.
+
+None pays, so none is kept:
+- **`empty` never acts on mixed.** By the time the long builds are
+  placed, each machine already runs an unknown: in r2, cpa-prometheus on
+  luna and pi-coding-agent on Callisto from the first admission. On the
+  three-machine sets it sends unknowns to Callisto while saturn has room
+  (full2 +12.2%). It is the one idea that helps three5 (-7.1% [-12.0,
+  -2.3]), the set where leaves sent to luna took 2-3x, and it costs set2
+  1.8%.
+- **`fewest` acts, and splits the starts, but puts short builds on the
+  slower machine.** cold1 is 12.0% [9.7, 14.4] later. On three5 it is
+  +1.2% and on set2 +8.8%.
+- **The size stays at 4 cores.** 3 helps full2 and three1-3 by 2-3% and
+  costs set2 13.4% and two1 3.8%. 6 and 8 are worse on 10-11 of 22 sets.
+- **Cutting the hedged run** was the remedy the bench suggested, and in
+  both of its rounds the hedge copy won. But where a short build's hedge
+  is cut, its work is lost: 20 of 22 cold sets end later.
+
+With Callisto lost (`--lose 1`, cold), `empty` replays exactly as today's
+rule on mixed2, mixed3, mixed-1 and wide-today1. On the medians at 25,
+50 and 75%, `fewest` is 0.7-2.1% later on mixed2 and mixed3 at every
+loss point, from 2.7% earlier to 4.9% later on mixed-1, and 0.3-2.5%
+earlier on wide-today1.
+
+What would split the long builds is knowing which are long, and nothing
+in the derivation says (above). Each of these ideas trades that guess
+against the short builds, and the short builds are most of every set.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today

@@ -506,10 +506,17 @@ pub fn main(args: &[String]) -> Result<bool, String> {
                 let known: Vec<f64> = runs.iter().map(|r| r.known).collect();
                 let races: Vec<f64> = runs.iter().map(|r| r.races as f64).collect();
                 let wasted: Vec<f64> = runs.iter().map(|r| r.wasted).collect();
-                let long = runs.iter().filter(|r| r.split.is_some()).count();
-                let split = runs.iter().filter(|r| r.split == Some(true)).count();
+                let long = runs.iter().filter(|r| r.long.is_some()).count();
+                let split = runs
+                    .iter()
+                    .filter(|r| r.long.is_some_and(|a| a.won))
+                    .count();
+                let started = runs
+                    .iter()
+                    .filter(|r| r.long.is_some_and(|a| a.started))
+                    .count();
                 println!(
-                    "{}, {} policy: the warm-up from an empty history {}, from one that knows every build {} {}; from empty: second runs median {}, cpu-seconds of stopped copies median {:.0}, long builds each on a machine of its own in {split} of {long}",
+                    "{}, {} policy: the warm-up from an empty history {}, from one that knows every build {} {}; from empty: second runs median {}, cpu-seconds of stopped copies median {:.0}, long builds each on a machine of its own in {split} of {long} where they won, {started} where they started",
                     set.name,
                     policy.describe(),
                     spread(&empty),

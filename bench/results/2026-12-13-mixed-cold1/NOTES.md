@@ -82,3 +82,14 @@ r2 and r3 put the long builds on luna because short builds kept ending
 there while an 8-core unknown held Callisto. In the model those
 1-11 s builds vary by σ 0.8, and the replays stack the long builds that
 way in 8-30% of seeds.
+
+**Started apart against won apart.** P13's "69 of 80" counted where the
+long builds *won*. By that count this set split them 3 of 3: in r2 and
+r3 cockatrice's hedge on Callisto won (at 1,135 and 1,299 s). What
+differs is where they *started*. Both started on luna, and cockatrice's
+run there kept sharing luna with rhystic-tracker until the Callisto
+copy won. `sim --cold` now counts both. The fixed sim starts them apart
+in 41 of 83 replays of mixed2's and mixed3's warm-ups, and they win apart
+in 71 of 83. Nine ways to keep them apart were tried in the sim
+(docs/research/simulator.md, "Keeping unknown long builds apart"); none
+pays.

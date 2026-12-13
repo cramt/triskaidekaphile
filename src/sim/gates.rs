@@ -501,7 +501,7 @@ mod tests {
         let median = |r: &[closed::Cold]| {
             super::super::truth::median(&r.iter().map(|c| c.empty).collect::<Vec<_>>())
         };
-        let split = |r: &[closed::Cold]| r.iter().filter(|c| c.split == Some(true)).count();
+        let split = |r: &[closed::Cold]| r.iter().filter(|c| c.long.is_some_and(|a| a.won)).count();
         let charge = runs(Policy::with(["unknown_builds=charge"]).unwrap());
         let today = runs(Policy::default());
         assert_eq!(split(&charge), 0);

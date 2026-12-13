@@ -688,9 +688,21 @@ pub struct Cold {
     pub races: usize,
     /// The cpu-seconds its stopped copies kept busy (`Replay::wasted`).
     pub wasted: f64,
-    /// Whether its long builds (over half the makespan) each won on a
-    /// machine of its own; `None` with fewer than two.
-    pub split: Option<bool>,
+    /// Where its long builds (over half the makespan) went; `None` with
+    /// fewer than two.
+    pub long: Option<Apart>,
+}
+
+/// Whether a replay's long builds each had a machine of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Apart {
+    /// Where each won.
+    pub won: bool,
+    /// Where each first ran. mixed-cold1's r2 and r3 won apart, but both
+    /// started on luna, and cockatrice's run there shared it with
+    /// rhystic-tracker for 1,073 and 1,292 s before its hedge on Callisto
+    /// won.
+    pub started: bool,
 }
 
 pub fn cold(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Result<Vec<Cold>, String> {
@@ -735,20 +747,30 @@ pub fn cold(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Result<Ve
             let empty = replay(&dag, &w.profiles, &truth, &mut History::default(), knobs);
             let known = replay(&dag, &w.profiles, &truth, &mut oracle.clone(), knobs);
             let span = empty.makespan();
-            let long: Vec<usize> = empty
-                .report
-                .trace
+            let trace = &empty.report.trace;
+            let won: Vec<(&str, usize)> = trace
                 .iter()
                 .filter(|t| t.ok && !t.cancelled && t.end_s - t.start_s > span / 2.0)
-                .map(|t| t.on)
+                .map(|t| (t.name.as_str(), t.on))
                 .collect();
+            let first = |name: &str| {
+                trace
+                    .iter()
+                    .filter(|t| t.name == name)
+                    .min_by(|a, b| a.start_s.total_cmp(&b.start_s))
+                    .map(|t| t.on)
+            };
+            let apart = |on: &[usize]| {
+                on.iter().collect::<std::collections::BTreeSet<_>>().len() == on.len()
+            };
             Cold {
                 empty: span,
                 known: known.makespan(),
                 races: empty.report.races,
                 wasted: empty.wasted(&truth),
-                split: (long.len() > 1).then(|| {
-                    long.iter().collect::<std::collections::BTreeSet<_>>().len() == long.len()
+                long: (won.len() > 1).then(|| Apart {
+                    won: apart(&won.iter().map(|w| w.1).collect::<Vec<_>>()),
+                    started: apart(&won.iter().filter_map(|w| first(w.0)).collect::<Vec<_>>()),
                 }),
             }
         })
