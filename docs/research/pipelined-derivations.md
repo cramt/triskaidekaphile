@@ -33,7 +33,8 @@ its outputs:
 mkDerivation {
   pname = "foo";
   outputs = [ "meta" "out" ];   # meta first, then out
-  __pipeline = true;
+  requiredSystemFeatures = [ "builder-rpc-v0" ];
+  # the builder runs `nix store submit-output "$meta" meta` once meta is written
   ...
 }
 # a dependent that compiles against foo needs only foo.meta
@@ -94,11 +95,11 @@ pipeline.mkDerivation {
 }
 ```
 
-- **native:** one floating content-addressed derivation with
-  `builder-rpc-v0`, outputs submitted as each is done (see "The
-  contract"). It needs a daemon with `builder-rpc-v0` and
-  `ca-derivations`; there is no stock-Nix fallback inside it, which is
-  what the shim is for.
+- **native:** one input-addressed derivation with `builder-rpc-v0`,
+  each output submitted with `nix store submit-output` as it is done
+  (see "The contract"). It needs a daemon with `builder-rpc-v0` and our
+  input-addressed extension; there is no stock-Nix fallback inside it,
+  which is what the shim is for.
 - **shim:** one derivation per stage, `foo-meta`, then `foo` with
   `foo-meta` as an input. Each stage copies in the previous stage's
   carry and runs its own script. Stages arrive early on any Nix. The
@@ -116,51 +117,56 @@ build, and the two backends give different `.drv` hashes, so detecting
 it would make the same expression evaluate differently depending on the
 machine evaluating it, and caches would miss between them.
 
-## The contract (revised 2026-12-13: built on upstream builder-rpc-v0)
+## The contract (revised 2026-12-13: upstream's builder-rpc-v0 API, input-addressed)
 
-The first draft of this contract had its own socket and publish step
-for input-addressed outputs. Upstream Nix 2.36 already lets a builder
-submit outputs mid-build (`builder-rpc-v0`, see "Upstream state"), so
-the native backend uses that, and we add only what upstream lacks: a
-message that tells the client, and a scheduler that acts on it.
+Upstream Nix 2.36 lets a builder submit outputs mid-build
+(`builder-rpc-v0`, see "Upstream state"), but only content-addressed
+ones the builder first adds with `nix store add`. We use the same API,
+`nix store submit-output PATH NAME` over the same restricted daemon
+socket, and extend it to input-addressed outputs: the builder gets its
+output paths in the environment as every derivation does (`$out`,
+`$meta`), writes an output there and submits it in place. That keeps
+dependents' `.drv`s ordinary (no content-addressed resolution in tk, no
+`ca-derivations` on the daemons). We add the message that tells the
+client, and the scheduler that acts on it.
 
-**Declaring (native backend).** A pipelined derivation is a floating
-content-addressed derivation (`__contentAddressed = true`,
-`outputHashMode = "nar"`, `outputHashAlgo = "sha256"`) with
-`builder-rpc-v0` in `requiredSystemFeatures`. It needs the daemon's
-`ca-derivations` experimental feature. Its builder gets no output paths
-in its environment.
+**Declaring (native backend).** An input-addressed derivation with
+`builder-rpc-v0` in `requiredSystemFeatures`. It declares its outputs
+as any multi-output derivation does. Upstream withholds output paths
+from builder-rpc derivations, since its outputs are content-addressed;
+an input-addressed one gets them as usual.
 
-**Builder to daemon (upstream, unchanged).** For each output, in an
-order where an output only refers to outputs already submitted:
-`p=$(nix store add --scan DIR)`, then `nix store submit-output "$p" NAME`.
-`--scan` finds references to inputs and to store objects added earlier
-in the same build. `nix` (2.36 or later, or our patched Determinate) is
-in the builder's closure. `pipeline-publish NAME DIR` wraps the two
-commands. A daemon without `builder-rpc-v0` advertises no such system
-feature and won't take the derivation at all, so on stock Nix the
-package set uses the shim backend (input-addressed, one derivation per
-stage), not the native one.
+**Builder to daemon.** To publish output `meta`, the builder finishes
+writing `$meta` and runs `nix store submit-output "$meta" meta` (the
+`nix` in its closure: our patched Determinate, or upstream 2.36 or
+later). The daemon recognises the derivation's own output path, then
+registers it in place: canonicalised, read-only, references scanned
+against the inputs and the outputs already submitted, valid. The command
+returns once that is done, and the builder must not touch the path
+again. The daemon refuses an undeclared output, one already submitted, a
+path not written, and an output that refers to a sibling output not yet
+submitted (a reference to itself is fine). An output already valid (a
+racing copy, a substitution) is accepted and the existing path kept.
+Outputs not submitted are registered at the end as today. Outputs
+submitted before a failure stay valid. Content-addressed builder-rpc
+derivations behave as upstream.
 
-**Daemon to client (ours).** A client that negotiates the worker
-protocol feature `pipelined-outputs` (it needs `stringly-results`)
-gets one `STDERR_RESULT_STRINGLY` field per submitted output, during the
-build op's log stream, as soon as the daemon has registered it:
+`pipeline-publish NAME` wraps `nix store submit-output "${!NAME}" NAME`.
+A daemon without `builder-rpc-v0` advertises no such system feature and
+won't take the derivation, so on stock Nix the package set uses the shim
+backend (one derivation per stage), not the native one.
+
+**Daemon to client.** A client that negotiates the worker protocol
+feature `pipelined-outputs` (it needs `stringly-results`) gets one
+`STDERR_RESULT_STRINGLY` field per submitted output, during the build
+op's log stream, once the output is valid:
 
     key:   nix.build.output-published
     value: {"drvPath":"/nix/store/...-foo.drv","output":"meta","outPath":"/nix/store/...-foo-meta"}
 
-`outPath` is the content-addressed path. The daemon has recorded the
-output's realisation (drv output to path) by then, so a dependent can be
-resolved against it. A client that didn't negotiate the feature gets
-nothing new. A patched `nix-daemon --stdio` proxy (ssh-ng) negotiates it
-upstream and forwards the field. The final `nix.build.result` still
-lists every output.
-
-**Failure.** Outputs submitted before a failure stay valid store
-objects. Whether their realisations survive the failure is whatever
-upstream does; tk treats a dependent that already started on one as
-started, and reruns the producer for the rest.
+A client that didn't negotiate it gets nothing new. A patched
+`nix-daemon --stdio` proxy (ssh-ng) negotiates it upstream and forwards
+the field. The final `nix.build.result` still lists every output.
 
 ## What it needs from us
 
