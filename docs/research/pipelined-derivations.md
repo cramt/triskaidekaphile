@@ -1,6 +1,6 @@
 # Pipelined derivations: starting dependents before a build ends
 
-Research and design, 2026-12-11. Nothing here is built or measured yet.
+Research and design, 2026-12-11; API section 2026-12-13. Nothing here is built or measured yet.
 
 ## The gap
 
@@ -70,6 +70,52 @@ How a builder says a stage is done: a file descriptor or a socket in the
 sandbox (say `$NIX_PIPELINE_FD`) that it writes an output name to. For
 Rust, a wrapper reads rustc's `--json=artifacts` lines and writes `meta`
 when the `.rmeta` is written.
+
+## The API: one declaration, a native build and a shim
+
+A package declares its stages once. Which build runs is a backend
+choice, and a dependent can't tell them apart: it writes `foo.meta` or
+`foo.out` either way.
+
+```nix
+pipeline.mkDerivation {
+  pname = "foo";
+  # Portable form: one script per stage, run in order. carry names the
+  # working state a stage hands to the next (empty when each script
+  # starts from its inputs, as rustc's --emit=link does).
+  stages = [
+    { output = "meta"; build = "rustc --emit=metadata ..."; }
+    { output = "out";  build = "rustc --emit=link ...";     }
+  ];
+  carry = [ ];
+  # Optional single-pass form for the native backend: one script that
+  # publishes every declared output, in order, as it finishes it.
+  onePass = "rustc-pipelined --emit=metadata,link ...";
+}
+```
+
+- **native:** one derivation, `outputs = [ "meta" "out" ]`,
+  `__pipeline = true`. The builder runs `onePass`, or the stage scripts
+  one after another, and runs `pipeline-publish OUTPUT` as each output
+  is done. That writes to `$NIX_PIPELINE_FD`, and does nothing when the
+  daemon gave the build no such fd. On a stock daemon this is a plain
+  multi-output derivation: correct, every output at the end.
+- **shim:** one derivation per stage, `foo-meta`, then `foo` with
+  `foo-meta` as an input. Each stage copies in the previous stage's
+  carry and runs its own script. Stages arrive early on any Nix. The
+  cost is a copy of the carry per stage (across machines too), or, with
+  no carry, rerunning what the earlier stages did.
+
+The result is an attrset with one attribute per declared output in both
+backends, so a dependent never names the backend. A stage can publish
+only an output it declared, and the order of `stages` is the order the
+reference check enforces.
+
+The backend is one setting for the whole package set, like an overlay
+option, and is never detected. Evaluation can't see the daemon that will
+build, and the two backends give different `.drv` hashes, so detecting
+it would make the same expression evaluate differently depending on the
+machine evaluating it, and caches would miss between them.
 
 ## What it needs from us
 
