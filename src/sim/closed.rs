@@ -111,6 +111,38 @@ pub fn saved(r: &RecordedRun) -> Option<(History, &Start)> {
     Some((History::from_bytes(&b, &s.history), s))
 }
 
+/// The set's plan as `r` had it: its ties in the order `r` broke them,
+/// where its record says, and each `.drv` at the size `r` copied. A
+/// round's salt is one string, so a `.drv` it did not copy is the set's
+/// size moved by however much longer that round's salt was.
+fn dag_of(set: &Set, r: &RecordedRun) -> Vec<super::set::DagNode> {
+    let mut dag = match &r.start {
+        Some(s) => super::world::as_recorded(&set.dag, s),
+        None => set.dag.clone(),
+    };
+    let own: std::collections::BTreeMap<&str, u64> = r
+        .jobs
+        .iter()
+        .filter_map(|j| Some((j.name.as_str(), j.drv_bytes?)))
+        .collect();
+    let longer: Vec<f64> = dag
+        .iter()
+        .filter_map(|n| Some(*own.get(n.name.as_str())? as f64 - n.drv_bytes? as f64))
+        .collect();
+    let longer = if longer.is_empty() {
+        0.0
+    } else {
+        median(&longer)
+    };
+    for n in &mut dag {
+        n.drv_bytes = own.get(n.name.as_str()).copied().or_else(|| {
+            n.drv_bytes
+                .map(|b| (b as f64 + longer).max(0.0).round() as u64)
+        });
+    }
+    dag
+}
+
 /// Which decisions a replay makes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Decide {
@@ -150,7 +182,13 @@ fn sequence(
         outage: None,
         start,
     };
-    replay(&set.dag, &upto.profiles, truth, &mut history, knobs)
+    replay(
+        &dag_of(set, upto),
+        &upto.profiles,
+        truth,
+        &mut history,
+        knobs,
+    )
 }
 
 /// Every round but the warm-up, `seeds` times each. Where a round's
@@ -361,7 +399,7 @@ pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
     let truth = set.truth(None, &set.siblings());
     let noise = Noise::none();
     let rep = replay(
-        &set.dag,
+        &dag_of(set, r),
         &r.profiles,
         &truth,
         &mut history,
@@ -387,10 +425,11 @@ pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
     for (i, p) in start.places.iter().enumerate() {
         let Some(s) = sim.get(i).filter(|s| s.name == p.name) else {
             out.differences.push(format!(
-                "{}: placed {}th in the record, the sim placed {:?} there",
+                "{}: placed {}th in the record {:?}, the sim placed {:?} there",
                 p.name,
                 i + 1,
-                sim.get(i).map(|s| &s.name)
+                p.terms,
+                sim.get(i).map(|s| (&s.name, &s.terms))
             ));
             continue;
         };
@@ -399,6 +438,11 @@ pub fn first_round_saved(set: &Set, r: &RecordedRun) -> Option<FirstRound> {
             && p.terms.iter().zip(&s.terms).all(|(a, b)| {
                 a.on == b.on
                     && a.fits == b.fits
+                    && match (a.wait, b.wait) {
+                        (Some(x), Some(y)) => near(x, y),
+                        (x, y) => x == y,
+                    }
+                    && near(a.ship, b.ship)
                     && near(a.run, b.run)
                     && near(a.harm, b.harm)
                     && near(a.risk, b.risk)
@@ -554,7 +598,7 @@ pub fn lose(
             let (history, start) = history_before(set, r, &truth, seed, &noise, decide);
             let dag = match starts {
                 Starts::Cold => super::world::salted(&set.dag, seed),
-                Starts::Today | Starts::EverySaved => set.dag.clone(),
+                Starts::Today | Starts::EverySaved => dag_of(set, r),
             };
             let knobs = |outage| Knobs {
                 seed: seed_of(seed, r.round),
@@ -644,9 +688,21 @@ pub struct Cold {
     pub races: usize,
     /// The cpu-seconds its stopped copies kept busy (`Replay::wasted`).
     pub wasted: f64,
-    /// Whether its long builds (over half the makespan) each won on a
-    /// machine of its own; `None` with fewer than two.
-    pub split: Option<bool>,
+    /// Where its long builds (over half the makespan) went; `None` with
+    /// fewer than two.
+    pub long: Option<Apart>,
+}
+
+/// Whether a replay's long builds each had a machine of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Apart {
+    /// Where each won.
+    pub won: bool,
+    /// Where each first ran. mixed-cold1's r2 and r3 won apart, but both
+    /// started on luna, and cockatrice's run there shared it with
+    /// rhystic-tracker for 1,073 and 1,292 s before its hedge on Callisto
+    /// won.
+    pub started: bool,
 }
 
 pub fn cold(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Result<Vec<Cold>, String> {
@@ -691,20 +747,30 @@ pub fn cold(set: &Set, seeds: u64, policy: Policy, world: Scenario) -> Result<Ve
             let empty = replay(&dag, &w.profiles, &truth, &mut History::default(), knobs);
             let known = replay(&dag, &w.profiles, &truth, &mut oracle.clone(), knobs);
             let span = empty.makespan();
-            let long: Vec<usize> = empty
-                .report
-                .trace
+            let trace = &empty.report.trace;
+            let won: Vec<(&str, usize)> = trace
                 .iter()
                 .filter(|t| t.ok && !t.cancelled && t.end_s - t.start_s > span / 2.0)
-                .map(|t| t.on)
+                .map(|t| (t.name.as_str(), t.on))
                 .collect();
+            let first = |name: &str| {
+                trace
+                    .iter()
+                    .filter(|t| t.name == name)
+                    .min_by(|a, b| a.start_s.total_cmp(&b.start_s))
+                    .map(|t| t.on)
+            };
+            let apart = |on: &[usize]| {
+                on.iter().collect::<std::collections::BTreeSet<_>>().len() == on.len()
+            };
             Cold {
                 empty: span,
                 known: known.makespan(),
                 races: empty.report.races,
                 wasted: empty.wasted(&truth),
-                split: (long.len() > 1).then(|| {
-                    long.iter().collect::<std::collections::BTreeSet<_>>().len() == long.len()
+                long: (won.len() > 1).then(|| Apart {
+                    won: apart(&won.iter().map(|w| w.1).collect::<Vec<_>>()),
+                    started: apart(&won.iter().filter_map(|w| first(w.0)).collect::<Vec<_>>()),
                 }),
             }
         })

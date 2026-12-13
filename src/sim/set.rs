@@ -66,6 +66,10 @@ pub struct Job {
     pub cpu: Option<f64>,
     pub ended: Ended,
     pub raced: bool,
+    /// Its `.drv`'s NAR size, where this run copied that alone to a
+    /// remote: the bench's salt makes every build's `.drv` new to every
+    /// store but home's.
+    pub drv_bytes: Option<u64>,
 }
 
 impl Job {
@@ -108,6 +112,11 @@ pub struct Start {
     pub history: PathBuf,
     /// By derivation name.
     pub shapes: BTreeMap<String, Shape>,
+    /// Derivation names in the record's plan order. The scheduler breaks
+    /// ties on rank by node id, and a real plan numbers its nodes by drv
+    /// path, whose hash the bench's salt makes new each run: from an empty
+    /// history every build ties, and this order is what decided the round.
+    pub order: Vec<String>,
     /// The record's `place` events at its first admission, every term.
     pub places: Vec<PlacedTerms>,
     /// (seconds, host, owner's cpu in milli-cores): every reading the
@@ -129,6 +138,9 @@ pub struct PlacedTerms {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Term {
     pub on: usize,
+    /// `None`: no running job's end makes room.
+    pub wait: Option<f64>,
+    pub ship: f64,
     pub run: f64,
     pub harm: f64,
     pub risk: f64,
@@ -170,6 +182,8 @@ fn start_of(v: &Value, history: PathBuf, profiles: &[Profile]) -> Option<Start> 
                     .filter_map(|t| {
                         Some(Term {
                             on: t["on"].as_u64()? as usize,
+                            wait: t["wait"].as_f64(),
+                            ship: t["ship"].as_f64()?,
                             run: t["run"].as_f64()?,
                             harm: t["harm"].as_f64()?,
                             risk: t["risk"].as_f64()?,
@@ -194,6 +208,7 @@ fn start_of(v: &Value, history: PathBuf, profiles: &[Profile]) -> Option<Start> 
     Some(Start {
         history,
         shapes,
+        order: names.values().cloned().collect(),
         places,
         owner,
     })
@@ -276,6 +291,13 @@ pub struct DagNode {
     /// derivation, whose attributes are in `__json`, which
     /// triskaidekaphile's reader does not open (`store/drv.rs`).
     pub nix: Option<Attrs>,
+    /// Its `.drv`'s NAR size, the median of the set's runs that copied it
+    /// alone (`Job::drv_bytes`). A remote's `ship` term costs it, and
+    /// from an empty history, where every build ties on everything else,
+    /// that term is what orders the head (`Placer::order_head`). `None`
+    /// where no run copied it alone: the placer then guesses
+    /// (`place::size_hint`).
+    pub drv_bytes: Option<u64>,
 }
 
 /// What a scheduler reads of a derivation besides its edges.
@@ -458,6 +480,7 @@ fn read_dag(file: &Path, pnames: &BTreeMap<String, String>) -> Result<Vec<DagNod
                     parallel: x["parallel"].as_bool().unwrap_or(false),
                     features: strs(&x["features"]),
                 }),
+                drv_bytes: None,
             },
         );
     }
@@ -698,6 +721,10 @@ impl Set {
                         (false, false) => Ended::Failed,
                     },
                     raced: b("raced"),
+                    drv_bytes: (on != 0 && s("class") == "build" && j["staged_paths"] == 1)
+                        .then(|| j["copied_bytes"].as_u64())
+                        .flatten()
+                        .filter(|&b| b > 0),
                 });
             }
             read.extend(attrs_read(&v));
@@ -730,10 +757,19 @@ impl Set {
         others.sort_by_key(|r| r.round);
         nix_runs.sort_by_key(|r| r.round);
         let mut dag = read_dag(&dag_path, &pnames)?;
+        let mut drv_bytes: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+        for j in runs.iter().chain(&others).flat_map(|r| &r.jobs) {
+            if let Some(b) = j.drv_bytes {
+                drv_bytes.entry(&j.name).or_default().push(b as f64);
+            }
+        }
         for n in &mut dag {
             if let Some(a) = read.remove(&n.name) {
                 (n.prefer_local, n.parallel, n.features) = (a.prefer_local, a.parallel, a.features);
             }
+            n.drv_bytes = drv_bytes
+                .get(n.name.as_str())
+                .map(|b| super::truth::median(b).round() as u64);
         }
         let env = std::fs::read_to_string(dir.join("env.txt")).unwrap_or_default();
         Ok(Set {

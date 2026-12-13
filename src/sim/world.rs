@@ -72,7 +72,26 @@ pub(super) fn normal(key: u64) -> f64 {
 /// history every build ties, and which two land on one machine is decided
 /// there. Dependencies still come first.
 pub fn salted(dag: &[DagNode], salt: u64) -> Vec<DagNode> {
-    let key = |n: &DagNode| mix(salt ^ fnv(&n.name));
+    ordered(dag, |n| mix(salt ^ fnv(&n.name)))
+}
+
+/// `dag` with its ties as a recorded round had them (`Start::order`), so a
+/// replay of the round breaks them as the round did. Names the record
+/// lacks go last, by name.
+pub fn as_recorded(dag: &[DagNode], start: &Start) -> Vec<DagNode> {
+    let at: BTreeMap<&str, usize> = start
+        .order
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.as_str(), i))
+        .collect();
+    ordered(dag, |n| {
+        at.get(n.name.as_str()).copied().unwrap_or(usize::MAX)
+    })
+}
+
+/// `dag` topologically, the ready node with the least key first.
+fn ordered<K: Ord>(dag: &[DagNode], key: impl Fn(&DagNode) -> K) -> Vec<DagNode> {
     let mut left: Vec<&DagNode> = dag.iter().collect();
     let mut done: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     let mut out = Vec::with_capacity(dag.len());
@@ -291,8 +310,9 @@ impl<'a> SimWorld<'a> {
         truth: &'a Truth,
         holdings: &'a Mutex<Holdings>,
         knobs: Knobs<'a>,
+        drv_bytes: &BTreeMap<&str, u64>,
     ) -> SimWorld<'a> {
-        let made = plan
+        let made: BTreeSet<StorePath> = plan
             .nodes
             .iter()
             .filter_map(|n| n.class.drv())
@@ -304,6 +324,37 @@ impl<'a> SimWorld<'a> {
                     .collect::<Vec<_>>()
             })
             .collect();
+        // The bench salts every build, so its `.drv` is new to every store
+        // but home's, where it was written, and a remote's `ship` term
+        // costs it as the real placer did, from its size in home's store.
+        let drv_paths: Vec<StorePath> = plan
+            .nodes
+            .iter()
+            .filter_map(|n| n.class.drv().map(|d| d.path().clone()))
+            .collect();
+        {
+            let mut h = holdings.lock().expect("holdings");
+            for n in &plan.nodes {
+                if let (Some(d), Some(b)) = (n.class.drv(), drv_bytes.get(n.class.name())) {
+                    h.learn(
+                        d.path().clone(),
+                        crate::worker::PathInfo {
+                            deriver: String::new(),
+                            nar_hash: String::new(),
+                            references: Vec::new(),
+                            registration_time: 0,
+                            nar_size: *b,
+                            ultimate: false,
+                            sigs: Vec::new(),
+                            ca: String::new(),
+                        },
+                    );
+                }
+            }
+        }
+        let made = made.into_iter().chain(drv_paths.iter().cloned()).collect();
+        let mut held = vec![BTreeSet::new(); profiles.len()];
+        held[0] = drv_paths.into_iter().collect();
         let machines = profiles
             .iter()
             .map(|p| Machine::new(f64::from(p.physical_cores) * truth.credit, 0.0))
@@ -328,7 +379,7 @@ impl<'a> SimWorld<'a> {
             bases: BTreeMap::new(),
             lost: BTreeMap::new(),
             gone: false,
-            held: vec![BTreeSet::new(); profiles.len()],
+            held,
             outs: plan
                 .nodes
                 .iter()
@@ -405,7 +456,29 @@ impl<'a> SimWorld<'a> {
                 q.pop_front();
             }
         }
-        self.next_sample += SAMPLE_EVERY;
+        self.next_sample = self.sample_after(self.next_sample);
+    }
+
+    /// When the sampler reads next after `t`. A round's record logs a
+    /// reading at the first decision that saw it, so where the record has
+    /// readings, they come when the round's decisions first had them:
+    /// mixed-cold1 r2's sampler read luna's owner down from 1.9 to 0.4
+    /// cores by 3.9 s, where a grid from zero has it at 5 s, and the build
+    /// that went to luna at 3.9 s for real waited. Past the record, every
+    /// `SAMPLE_EVERY`.
+    fn sample_after(&self, t: f64) -> f64 {
+        // each machine's reading of one sample is logged microseconds
+        // apart; the sampler reads every 5 s, so a second is one sample
+        const SAME_SAMPLE: f64 = 1.0;
+        self.knobs
+            .start
+            .and_then(|s| {
+                s.owner
+                    .iter()
+                    .map(|&(at, _, _)| at)
+                    .find(|&at| at > t + SAME_SAMPLE)
+            })
+            .unwrap_or(t + SAMPLE_EVERY)
     }
 
     fn done(&mut self, ticket: u64, result: Result<Ran, JobError>) -> Done {
@@ -714,6 +787,8 @@ impl Replay {
                             .iter()
                             .map(|t| super::set::Term {
                                 on: t.on,
+                                wait: t.wait,
+                                ship: t.ship,
                                 run: t.run,
                                 harm: t.harm,
                                 risk: t.risk,
@@ -786,7 +861,11 @@ pub fn replay(
     let estimates = crate::cost::estimate_all(&plan, history, &seats);
     let rank = crate::cost::ranks(&plan, |n| estimates[0][n.ix()].duration);
     let holdings = Mutex::new(Holdings::new(profiles.len()));
-    let mut world = SimWorld::new(&plan, &drvs, profiles, truth, &holdings, knobs);
+    let drv_bytes: BTreeMap<&str, u64> = dag
+        .iter()
+        .filter_map(|n| Some((n.name.as_str(), n.drv_bytes?)))
+        .collect();
+    let mut world = SimWorld::new(&plan, &drvs, profiles, truth, &holdings, knobs, &drv_bytes);
     let names = world.names.clone();
     let report = drive::run(
         Inputs {

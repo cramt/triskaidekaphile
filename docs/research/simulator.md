@@ -769,6 +769,70 @@ Over all seven sets, 20 of 31 rounds fall within p5-p95, against the 80%
 bound, and the older sets are the ones that miss. `cargo test` holds the
 exact first admissions and `mixed2`'s 5% bound.
 
+### Gate 2 from empty histories (`mixed-cold1`)
+
+`mixed-cold1` started every round from an empty history. Its first
+admissions did not match the record: 1 of 13 placements on the same
+machine, and r1 and r3 placed 7 and 5 builds where the record placed 4.
+From an empty history every build ties on rank, and the decisions are
+made on two things the replay did not have.
+
+- **The tie order.** The scheduler breaks ties on rank by node id. A real
+  plan numbers its nodes by drv path, so the bench's salt sets the order.
+  The replay used the set's DAG in name order. Every recorded round now
+  replays with its record's plan order (`Start::order`,
+  `world::as_recorded`). With this alone, r3 matched and r1 and r2 still
+  differed inside the head's order.
+- **The copy of each `.drv` to Callisto.** The salt makes every build's
+  `.drv` new to every store but home's, so the real placer charges
+  Callisto `5 ms + bytes / 20 MB/s` of `ship` for each, from its size in
+  home's store: 2,088 bytes (posthog-cli) to 7,512 (caddy-cloudflare),
+  stable per package to ±24-80 bytes across rounds. The replay held every
+  `.drv` everywhere, so `ship` was 0. When every build ties, these
+  microseconds are the only difference between the head's orders, and
+  `order_head` keeps the order with the least total. The replay now gives
+  each `.drv` to home only, at the size the set's runs copied
+  (`DagNode::drv_bytes`, the median of `copied_bytes` over remote runs
+  that copied just it), the round's own where it copied one, and the
+  placer's 4 KiB guess where no run did. rhystic-tracker's `.drv` (7,160
+  bytes) is the second biggest, so in a tie it costs the most to send to
+  Callisto: this pushes it towards luna.
+
+Each alone leaves 2 of 3 rounds different; together all 13 placements
+match, terms and all. The comparison now includes `wait` and `ship`, and
+the old wide sets, whose `.drv`s now cost the 4 KiB guess, move by 0.1%
+at most.
+
+Readings also come when the record has them. The sampler read luna's
+owner down from 1.9 to 0.4 cores by 3.9 s in r2, where a grid from zero
+had it at 5 s. A replay of a recorded round now samples at the times
+the record logged readings, then every 5 s after the record ends. This
+moves wide-today1's median round from 2.5% to 1.5% off and its worst
+from 9.7% to 10.4%, and leaves mixed2 as it was.
+
+| `mixed-cold1` | r1 | r2 | r3 |
+|---|---|---|---|
+| real | 881.1 | 1,404.7 | 1,525.1 |
+| first admission, same machine (before) | 4 of 4 (0) | 5 of 5 (1) | 4 of 4 (0) |
+| sim median (before) | 959.7 (940.6) | 1,133.5 (940.6) | 982.7 (942.3) |
+| off (before) | +8.9% (+6.8%) | -19.3% (-33.0%) | -35.6% (-38.2%) |
+| within p5-p95 | yes | yes (was no) | no |
+| long builds split (before) | 35 of 50 (44) | 46 of 50 (43) | 38 of 50 (45) |
+
+The rest of the gap comes after the first admission. In r2 and r3 the
+long builds went to luna at 62 s and 7-20 s. In both, 1-11 s builds kept
+ending on luna while an 8-core unknown (cpa-prometheus, or mimir) held
+Callisto's charge. Those builds vary by σ 0.8 in the model, and the
+order in which they end, set against the 5 s readings, decides where the
+long builds go. The replays stack them in that way too (r3's seed 0 puts
+both on luna by 25 s), but in 8-30% of seeds, not 2 rounds of 3.
+
+The fix moves the cold replays of the other sets too. mixed2's warm-up
+splits its long builds in 48 of 50 replays (was 41 of 45), mixed3's in 23
+of 33 (was 28 of 35). Today's rule against `charge`: mixed2 -21.6%
+[-24.2, -18.8] (was -23.4%), mixed3 -10.8% [-13.8, -7.8] (was -14.3%).
+The table in "Builds nothing has measured" is from before this fix.
+
 Every policy question below that is asked of `mixed2` or `wide-today1`
 replays their rounds from these saved histories, with `--lose` too. The
 gates replay each round with the policy it ran (`--as-ran`), so a change
@@ -1500,6 +1564,69 @@ Callisto goes at 50-75% in more than about 36% of cold runs.
 (`mixed3s_warm_up_builds_its_long_builds_once_each`) and the placer's
 (`builds_nothing_has_measured_spread_before_they_crowd`).
 
+#### Keeping unknown long builds apart
+
+mixed-cold1 (below, P13) put both long builds on luna at the start in 2
+rounds of 3. P13's "69 of 80" counted where they *won*, and by that count
+the bench split them in 3 of 3: in r2 and r3 cockatrice's hedge on
+Callisto won. What cost those rounds was the start. cockatrice's run on
+luna went on beside rhystic-tracker for 1,073 and 1,292 s until the
+Callisto copy won. `sim --cold` now counts both. With the fixed sim
+("Gate 2 from empty histories"), today's rule starts them apart in 29
+of 50 (mixed2) and 12 of 33 (mixed3) replays, 41 of 83, and they win
+apart in 71 of 83. So the replays were not far from the bench's 1 of 3
+on where they start.
+
+Nine variants of four ideas, each paired against today's rule over 50
+salted seeds a set, judged in the fixed sim. "cold1" is mixed-cold1's six empty-history
+starts in their recorded order, 300 replays. Cold is each set's warm-up
+from an empty history; warm is from saved or rebuilt histories:
+
+| idea | cold1 | mixed2 | mixed3 | mixed-1 | today1 | two1 | full2 | three5 | set2 | 22 cold sets better / worse |
+|---|---|---|---|---|---|---|---|---|---|---|
+| no second unknown on a machine while one that can start it runs none (`empty`) | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | +12.2 | **-7.1** | +1.8 | 1 / 8 |
+| the same, counting only `enableParallelBuilding` unknowns | +1.9 | +0.1 | -0.5 | -0.1 | -0.9 | 0.0 | 0.0 | 0.0 | 0.0 | 0 / 0 |
+| onto the machine running the fewest unknowns of those that can start it (`fewest`) | **+12.0** | -0.1 | -3.8 | +0.2 | -5.7 | +2.4 | +21.5 | +1.2 | +8.8 | 3 / 8 |
+| an unknown sized at 3 cores, not 4 | -0.6 | +1.0 | -2.3 | +3.8 | +0.4 | +3.8 | -2.6 | +3.6 | +13.4 | 5 / 5 |
+| ...at 6 | +7.9 | +5.2 | -1.0 | +4.4 | +1.6 | +2.3 | +13.6 | -0.6 | +7.3 | 0 / 11 |
+| ...at 8 | +3.7 | +2.8 | +0.3 | +3.2 | -0.7 | +2.4 | +13.6 | +0.4 | +8.4 | 0 / 10 |
+| a parallel unknown crowds as 4 cores, not its 8-core charge | +1.2 | -2.3 | -3.6 | +2.3 | -1.3 | 0.0 | 0.0 | 0.0 | 0.0 | 0 / 0 |
+| a hedge of an unknown cuts the run it hedges where another unknown runs beside it | -0.2 | -1.3 | -0.6 | +1.7 | +8.2 | +2.1 | +30.8 | +11.1 | +6.1 | 1 / 20 |
+| ...always | +55.6 | +35.1 | +17.5 | +37.8 | +21.8 | +5.1 | +34.1 | +12.2 | +7.5 | 0 / 22 |
+
+Paired change in %, cold. Warm, every idea is 0.0 on mixed2's, mixed3's
+and wide-today1's saved starts, since nothing is unmeasured there. On the
+rebuilt histories: `empty` +5.4% on full2, `fewest` +6.6% on full2 and
++2.3% on mixed-1, the sizes +1.3 to +5.4% on full2 and two1, the move
++1.1 to +1.5% on full2.
+
+None pays, so none is kept:
+- **`empty` never acts on mixed.** By the time the long builds are
+  placed, each machine already runs an unknown: in r2, cpa-prometheus on
+  luna and pi-coding-agent on Callisto from the first admission. On the
+  three-machine sets it sends unknowns to Callisto while saturn has room
+  (full2 +12.2%). It is the one idea that helps three5 (-7.1% [-12.0,
+  -2.3]), the set where leaves sent to luna took 2-3x, and it costs set2
+  1.8%.
+- **`fewest` acts, and splits the starts, but puts short builds on the
+  slower machine.** cold1 is 12.0% [9.7, 14.4] later. On three5 it is
+  +1.2% and on set2 +8.8%.
+- **The size stays at 4 cores.** 3 helps full2 and three1-3 by 2-3% and
+  costs set2 13.4% and two1 3.8%. 6 and 8 are worse on 10-11 of 22 sets.
+- **Cutting the hedged run** was the remedy the bench suggested, and in
+  both of its rounds the hedge copy won. But where a short build's hedge
+  is cut, its work is lost: 20 of 22 cold sets end later.
+
+With Callisto lost (`--lose 1`, cold), `empty` replays exactly as today's
+rule on mixed2, mixed3, mixed-1 and wide-today1. On the medians at 25,
+50 and 75%, `fewest` is 0.7-2.1% later on mixed2 and mixed3 at every
+loss point, from 2.7% earlier to 4.9% later on mixed-1, and 0.3-2.5%
+earlier on wide-today1.
+
+What would split the long builds is knowing which are long, and nothing
+in the derivation says (above). Each of these ideas trades that guess
+against the short builds, and the short builds are most of every set.
+
 ## What it unlocks
 
 These are the first three questions, each taking hours of bench time today
@@ -1606,6 +1733,23 @@ always runs `Policy::default()`.
 | P12 | P11's set | `head_order=rank` (before this change) | 1,049.6 s | 865.1-1,150.0 | cockatrice on luna in 67% of replays (200 of 300). P11 is 6.1% [5.1, 7.1] under it seed for seed, which one set cannot resolve: the check is each range, and where cockatrice goes |
 | P13 | `mixed`, luna + Callisto, 3 rounds, every triskaidekaphile run from an empty history (`TRISKAIDEKAPHILE_BENCH_COLD=1`, below) | today's (`unknown_builds=4`) | 1,147.3 s | 861.7-1,514.1 | a median 1 second run a round; the two long builds win on machines of their own in most rounds (69 of the 80 replays that had two). Pooled over `sim 2026-12-12-mixed-mixed2 --cold` and `mixed3 --cold`, 100 replays |
 | P14 | P13's set | `unknown_builds=charge` (before this change) | 1,446.8 s | 1,114.0-1,596.9 | a median 6 second runs a round; the long builds on one machine, each built on both (1 of 100 replays split). P13 is 19.0% [16.2, 21.6] under it seed for seed, and P13's median of 3 rounds is under P14's in 95% of draws of 3 from each, so unlike P11-P12 this set can resolve the order too |
+| P15 | `mixed`, luna + Callisto, 3 rounds, every triskaidekaphile run from an empty history (`TRISKAIDEKAPHILE_BENCH_COLD=1`), as P13 but judged by the fixed sim | today's (`unknown_builds=4`) | 1,166.8 s | 871.6-1,512.4 | the long builds start on machines of their own in about half the rounds (41 of the 83 replays that had two) and win on machines of their own in most (71 of 83); a median 1 second run a round. Pooled over `sim 2026-12-12-mixed-mixed2 --cold` and `mixed3 --cold`, 100 replays, at `04e67ed`. mixed-cold1's real median (1,407.6) sits at the 88th percentile of this pool |
+| P16 | P15's set | `unknown_builds=charge` | 1,448.1 s | 1,126.5-1,597.1 | the long builds start apart in 22 of 100 replays and win apart in 1 of 100; a median 6 second runs a round. P15 is 16.3% [14.1, 18.6] under it seed for seed, and P15's median of 3 rounds is under P16's in 93% of draws of 3 from each. mixed-cold1's real median (1,556.5) sits at the 89th percentile |
+
+### P15 and P16: no candidate to bench
+
+P15 and P16 were to pit today's rule against a way of keeping the long
+builds apart. None of the nine tried paid in the fixed sim ("Keeping
+unknown long builds apart"), so there is no candidate arm. They are P13
+and P14 again, judged by the fixed sim, and the set that would check
+them is the same command as below. Besides each median's range, it
+checks where the long builds *start* (each round's first `start` of
+cockatrice and rhystic-tracker): about half the rounds apart under
+today's rule, about 1 in 5 under `charge`. mixed-cold1 already fits
+both at its 88th-89th percentile and had them apart at the start in 1 of
+3, so a second set would mostly add rounds to that count. It is not
+worth 3 hours of luna and Callisto unless the next change to the
+decisions also needs a cold set; then run it as that change's baseline.
 
 ### Benching P13 and P14
 
@@ -1630,10 +1774,10 @@ That is 6 counted runs of 1,100-1,600 s each, and Nix's warm-up: about
 its p5-p95. Also check, from each round's log, where the two long builds
 won, and the second runs it started (`raced`).
 
-The sim judges a round from its saved history with the plan in name
-order. A cold round's ties go in its salt's order, which a replay of it
-does not know, so the check is against `--cold`'s pooled range above, not
-gate 2.
+This was written when the sim replayed a round's plan in name order,
+which a cold round's salt does not follow, so the check was against
+`--cold`'s pooled range above, not gate 2. A replay now takes the
+record's order ("Gate 2 from empty histories").
 
 ## Risks
 

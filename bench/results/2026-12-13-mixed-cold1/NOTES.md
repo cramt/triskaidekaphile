@@ -56,3 +56,40 @@ the long builds share luna whenever they come early in the salted order.
   of three. A round starting from an empty history should match its first
   admission exactly. Finding where it doesn't is the next step, and it
   explains why the sim's split rate was too optimistic.
+
+**Why the cold decisions differed** (after the set, offline). From an
+empty history every build ties on rank, and the replay was missing two
+of the record's tie-breakers:
+- **The plan's order.** Ties go by node id, which follows the drv paths
+  and so the salt. The replay used name order.
+- **The `.drv` copy to Callisto.** Each salted `.drv` is new to
+  Callisto, so the real placer adds `5 ms + bytes / 20 MB/s` of `ship`
+  there (2,088-7,512 bytes). The replay held every `.drv` everywhere.
+  When everything else ties, those microseconds choose the head's order.
+
+With both, the sim's first admissions match the record, 13 of 13
+placements with every term (docs/research/simulator.md, "Gate 2 from
+empty histories"). After that the rounds still diverge:
+
+| | r1 | r2 | r3 |
+|---|---|---|---|
+| real | 881.1 | 1,404.7 | 1,525.1 |
+| sim median | 959.7 | 1,133.5 | 982.7 |
+| off | +8.9% | −19.3% | −35.6% |
+| long builds split | 35 of 50 | 46 of 50 | 38 of 50 |
+
+r2 and r3 put the long builds on luna because short builds kept ending
+there while an 8-core unknown held Callisto. In the model those
+1-11 s builds vary by σ 0.8, and the replays stack the long builds that
+way in 8-30% of seeds.
+
+**Started apart against won apart.** P13's "69 of 80" counted where the
+long builds *won*. By that count this set split them 3 of 3: in r2 and
+r3 cockatrice's hedge on Callisto won (at 1,135 and 1,299 s). What
+differs is where they *started*. Both started on luna, and cockatrice's
+run there kept sharing luna with rhystic-tracker until the Callisto
+copy won. `sim --cold` now counts both. The fixed sim starts them apart
+in 41 of 83 replays of mixed2's and mixed3's warm-ups, and they win apart
+in 71 of 83. Nine ways to keep them apart were tried in the sim
+(docs/research/simulator.md, "Keeping unknown long builds apart"); none
+pays.

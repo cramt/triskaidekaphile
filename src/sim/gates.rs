@@ -422,10 +422,17 @@ mod tests {
     /// model takes `full2` to within 5% of its 120.2 s.
     #[test]
     fn a_round_replayed_from_its_saved_history_decides_its_first_admission_as_it_did() {
-        // 49 placements over 8 rounds of two sets, every term to 0.1%:
+        // 62 placements over 11 rounds of three sets, every term to 0.1%:
         // given what the round read, the decisions are the record's, so a
-        // replay that differs from the round later differs in the model
-        for name in ["2026-12-12-mixed-mixed2", "2026-12-12-wide-today1"] {
+        // replay that differs from the round later differs in the model.
+        // mixed-cold1's rounds started from empty histories, where every
+        // build ties on rank and on most terms: they hold only with the
+        // record's tie order and each `.drv`'s copy to Callisto costed
+        for name in [
+            "2026-12-12-mixed-mixed2",
+            "2026-12-12-wide-today1",
+            "2026-12-13-mixed-cold1",
+        ] {
             let set = Set::load(name).unwrap();
             let firsts: Vec<_> = set
                 .rounds()
@@ -494,17 +501,22 @@ mod tests {
         let median = |r: &[closed::Cold]| {
             super::super::truth::median(&r.iter().map(|c| c.empty).collect::<Vec<_>>())
         };
-        let split = |r: &[closed::Cold]| r.iter().filter(|c| c.split == Some(true)).count();
+        let split = |r: &[closed::Cold]| r.iter().filter(|c| c.long.is_some_and(|a| a.won)).count();
         let charge = runs(Policy::with(["unknown_builds=charge"]).unwrap());
         let today = runs(Policy::default());
         assert_eq!(split(&charge), 0);
-        assert!(split(&today) >= 6, "{}", split(&today));
+        // 6 or more of these 12 while the sim held every `.drv` everywhere;
+        // costing its copy to Callisto, as the real placer does, puts the
+        // biggest (rhystic-tracker's) on luna when every build ties
+        assert!(split(&today) >= 4, "{}", split(&today));
         assert!(
             today.iter().map(|c| c.races).sum::<usize>() * 3
                 < charge.iter().map(|c| c.races).sum::<usize>(),
         );
+        // 50 seeds, paired: -10.8% [-13.8, -7.8] (-14.3% before the copy
+        // was costed); these 12 are 3.7% apart on the median
         assert!(
-            median(&today) < median(&charge) * 0.95,
+            median(&today) < median(&charge) * 0.97,
             "{} against {}",
             median(&today),
             median(&charge)
