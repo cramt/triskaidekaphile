@@ -61,15 +61,15 @@ The rules that make it sound:
   outputs never appear, and a retry rebuilds only what's missing. With
   content addressing a stage's hash is known when it's published, which
   makes this easier, not harder.
-- **It degrades to plain Nix.** On a stock daemon `__pipeline` is just an
-  unknown attribute and the derivation builds as an ordinary multi-output
-  one: correct, only not early. Nothing breaks for users without
-  triskaidekaphile; with it, dependents start sooner.
+- **Stock Nix still builds the package.** The shim backend (one
+  input-addressed derivation per stage) runs anywhere, so nothing breaks
+  for users without a builder-rpc daemon or triskaidekaphile; with them,
+  dependents start sooner and no work is done twice.
 
-How a builder says a stage is done: a file descriptor or a socket in the
-sandbox (say `$NIX_PIPELINE_FD`) that it writes an output name to. For
-Rust, a wrapper reads rustc's `--json=artifacts` lines and writes `meta`
-when the `.rmeta` is written.
+How a builder says a stage is done: it submits the output to the daemon
+mid-build (upstream's `builder-rpc-v0`, see "The contract"). For Rust, a
+wrapper reads rustc's `--json=artifacts` lines and submits `meta` when
+the `.rmeta` is written.
 
 ## The API: one declaration, a native build and a shim
 
@@ -94,12 +94,11 @@ pipeline.mkDerivation {
 }
 ```
 
-- **native:** one derivation, `outputs = [ "meta" "out" ]`,
-  `__pipeline = true`. The builder runs `onePass`, or the stage scripts
-  one after another, and runs `pipeline-publish OUTPUT` as each output
-  is done. That writes to `$NIX_PIPELINE_FD`, and does nothing when the
-  daemon gave the build no such fd. On a stock daemon this is a plain
-  multi-output derivation: correct, every output at the end.
+- **native:** one floating content-addressed derivation with
+  `builder-rpc-v0`, outputs submitted as each is done (see "The
+  contract"). It needs a daemon with `builder-rpc-v0` and
+  `ca-derivations`; there is no stock-Nix fallback inside it, which is
+  what the shim is for.
 - **shim:** one derivation per stage, `foo-meta`, then `foo` with
   `foo-meta` as an input. Each stage copies in the previous stage's
   carry and runs its own script. Stages arrive early on any Nix. The
@@ -117,50 +116,51 @@ build, and the two backends give different `.drv` hashes, so detecting
 it would make the same expression evaluate differently depending on the
 machine evaluating it, and caches would miss between them.
 
-## The contract (fixed 2026-12-13; the daemon patch, the library and tk build against it)
+## The contract (revised 2026-12-13: built on upstream builder-rpc-v0)
 
-**Declaring.** A derivation is pipelined when its environment (or its
-structured attrs' `__json`) has `__pipeline = true` (the string `"1"` in
-a plain environment). Nothing else about it changes: it declares its
-outputs as any multi-output derivation does.
+The first draft of this contract had its own socket and publish step
+for input-addressed outputs. Upstream Nix 2.36 already lets a builder
+submit outputs mid-build (`builder-rpc-v0`, see "Upstream state"), so
+the native backend uses that, and we add only what upstream lacks: a
+message that tells the client, and a scheduler that acts on it.
 
-**Builder to daemon.** A daemon that supports pipelining gives a
-pipelined build an inherited, connected stream socket whose fd number is
-in `$NIX_PIPELINE_FD`. To publish an output, the builder writes the
-output's name and a newline and reads one line back:
+**Declaring (native backend).** A pipelined derivation is a floating
+content-addressed derivation (`__contentAddressed = true`,
+`outputHashMode = "nar"`, `outputHashAlgo = "sha256"`) with
+`builder-rpc-v0` in `requiredSystemFeatures`. It needs the daemon's
+`ca-derivations` experimental feature. Its builder gets no output paths
+in its environment.
 
-- `ok` once the output is registered: it is in the store, read-only,
-  its references scanned and its path valid. From then on the builder
-  must not touch it, and with a sandbox it is no longer at its path
-  inside the build.
-- `error: <message>` when the daemon refuses, and the build then fails
-  with that message. The daemon refuses an output that isn't declared,
-  one already published, a path the builder hasn't written, and an
-  output that references an output of the same derivation not yet
-  published (a reference to itself is fine).
+**Builder to daemon (upstream, unchanged).** For each output, in an
+order where an output only refers to outputs already submitted:
+`p=$(nix store add --scan DIR)`, then `nix store submit-output "$p" NAME`.
+`--scan` finds references to inputs and to store objects added earlier
+in the same build. `nix` (2.36 or later, or our patched Determinate) is
+in the builder's closure. `pipeline-publish NAME DIR` wraps the two
+commands. A daemon without `builder-rpc-v0` advertises no such system
+feature and won't take the derivation at all, so on stock Nix the
+package set uses the shim backend (input-addressed, one derivation per
+stage), not the native one.
 
-`pipeline-publish NAME` does that exchange, and does nothing when
-`$NIX_PIPELINE_FD` is unset, so the same builder runs on a stock daemon.
-An output that was never published is registered at the end as today.
-If the build fails, every output published before the failure stays
-valid; the rest never appear.
-
-**Daemon to client.** A client that negotiates the protocol feature
-`pipelined-outputs` (as it negotiates `stringly-results`, which this
-needs) gets one `STDERR_RESULT_STRINGLY` field per published output,
-during the build op's log stream, before the op's reply:
+**Daemon to client (ours).** A client that negotiates the worker
+protocol feature `pipelined-outputs` (it needs `stringly-results`)
+gets one `STDERR_RESULT_STRINGLY` field per submitted output, during the
+build op's log stream, as soon as the daemon has registered it:
 
     key:   nix.build.output-published
     value: {"drvPath":"/nix/store/...-foo.drv","output":"meta","outPath":"/nix/store/...-foo-meta"}
 
-A client that didn't negotiate it gets none, so an unpatched tk sees
-today's behaviour. A `nix-daemon --stdio` proxy (ssh-ng) that is itself
-patched negotiates the feature with the daemon behind it and forwards
-the field. The final `nix.build.result` still lists every output.
+`outPath` is the content-addressed path. The daemon has recorded the
+output's realisation (drv output to path) by then, so a dependent can be
+resolved against it. A client that didn't negotiate the feature gets
+nothing new. A patched `nix-daemon --stdio` proxy (ssh-ng) negotiates it
+upstream and forwards the field. The final `nix.build.result` still
+lists every output.
 
-Scope of the first version: input-addressed outputs on Linux builds. A
-content-addressed or impure output named on the socket is refused with
-an error, never silently deferred.
+**Failure.** Outputs submitted before a failure stay valid store
+objects. Whether their realisations survive the failure is whatever
+upstream does; tk treats a dependent that already started on one as
+started, and reruns the producer for the rest.
 
 ## What it needs from us
 
@@ -204,16 +204,15 @@ Nix already has half of this, and the other half is wanted:
   client code in the closure, since stdenv's bootstrap can't depend on
   Nix. One candidate is a line protocol over a pipe
   (`echo submit-output /nix/store/...-hello out > $NIX_DAEMON_PIPE`),
-  which is close to our `$NIX_PIPELINE_FD`.
+  which would let pipelined builds drop `nix` from their closure.
 - The Dynamic Derivations working group (RFC 92) on Discourse is where
   this is discussed.
 
-So no new RFC: what upstream lacks is a scheduler that starts dependents
-on early outputs, input-addressed early outputs, a bootstrap-free
-builder side, and numbers. The route is #15810 and the working group,
+So no new RFC: what upstream lacks is a message telling the client an
+output is ready, a scheduler that starts dependents on it, and numbers. The route is #15810 and the working group,
 with a working implementation and a measured crate graph, once we have
-both. The contract above stays as is for our patched daemon; its line
-protocol should move toward whatever #15810 settles on.
+both. The contract builds on builder-rpc-v0, so when #15810 settles, only
+`pipeline-publish` changes.
 
 ## Prior art to read before building
 
