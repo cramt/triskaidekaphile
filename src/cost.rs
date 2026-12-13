@@ -12,6 +12,7 @@ use std::ops::{Add, Sub};
 use std::time::Duration;
 
 use crate::history::{Comparison, History, JobKind, Sample, Subject, Tier};
+use crate::pipeline::{OutputSet, Reads};
 use crate::plan::{Class, Node, NodeId, Plan, Via};
 
 /// Which budget a job is charged to. Network work (substitutes, and fetches
@@ -494,11 +495,77 @@ fn learned_iops(s: Option<&Sample>) -> Option<u32> {
     Some(s?.io_ops_per_s()?.ceil() as u32)
 }
 
+/// When each build is expected to have published each of its outputs, as
+/// a share of its run (`History::published_share`), for the outputs some
+/// run of it published early. Any other output comes at the end.
+#[derive(Debug, Clone, Default)]
+pub struct Publishing(Vec<Vec<(OutputSet, f64)>>);
+
+impl Publishing {
+    /// Every output at its build's end: what a plan with no history of
+    /// publishing, or a stock daemon, gives.
+    pub fn none() -> Publishing {
+        Publishing::default()
+    }
+
+    pub fn of(plan: &Plan, h: &History) -> Publishing {
+        Publishing(
+            plan.nodes
+                .iter()
+                .map(|n| match (&n.outputs, job_kind(&n.class)) {
+                    (Some(declared), Some(kind)) => declared
+                        .each()
+                        .filter_map(|(o, set)| {
+                            Some((set, h.published_share(&subject(n, kind), o)?))
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                })
+                .collect(),
+        )
+    }
+
+    /// The share of `n`'s run after which it has what `reads` names.
+    pub fn share(&self, n: NodeId, reads: Reads) -> f64 {
+        let Reads::Outputs(want) = reads else {
+            return 1.0;
+        };
+        let known = self.0.get(n.ix()).map_or(&[][..], Vec::as_slice);
+        let mut share = 0.0f64;
+        let mut seen = OutputSet::NONE;
+        for &(o, s) in known.iter().filter(|(o, _)| want.covers(*o)) {
+            share = share.max(s);
+            seen = seen.with(o);
+        }
+        // an output that no run published early comes at the end
+        if seen.covers(want) { share } else { 1.0 }
+    }
+}
+
+/// What history keeps a node's time under; `None` for a substitute or a
+/// prefetch, whose time is its link's.
+pub fn job_kind(class: &Class) -> Option<JobKind> {
+    match class {
+        Class::Substitute { .. } | Class::Prefetch { .. } => None,
+        Class::Fetch { .. } => Some(JobKind::Fetch),
+        Class::Build { .. } => Some(JobKind::Build),
+    }
+}
+
 /// The longest expected path from each node to a root, the node itself
 /// included (the "upward rank" of HEFT). Running the highest rank first is
 /// critical-path-first: the chain that bounds the makespan never waits behind
 /// work that has slack.
-pub fn ranks(plan: &Plan, duration: impl Fn(NodeId) -> Duration) -> Vec<Duration> {
+///
+/// A dependent that reads only outputs a build publishes early waits for
+/// that share of the build, not all of it (`Publishing`): a crate's
+/// compile follows its dependencies' metadata, so the chain through a
+/// crate graph is its metadata chain plus the last codegen.
+pub fn ranks(
+    plan: &Plan,
+    duration: impl Fn(NodeId) -> Duration,
+    publishing: &Publishing,
+) -> Vec<Duration> {
     let n = plan.nodes.len();
     let mut rank = vec![Duration::ZERO; n];
     // Kahn's order from the roots down: a node is ranked once every
@@ -507,13 +574,25 @@ pub fn ranks(plan: &Plan, duration: impl Fn(NodeId) -> Duration) -> Vec<Duration
     let mut todo: Vec<usize> = (0..n).filter(|&i| left[i] == 0).collect();
     while let Some(i) = todo.pop() {
         let node = &plan.nodes[i];
-        let after = node
+        let id = NodeId(i as u32);
+        let own = duration(id);
+        let through = node
             .dependents
             .iter()
-            .map(|d| rank[d.ix()])
+            .map(|d| {
+                let reads = plan.nodes[d.ix()]
+                    .deps
+                    .iter()
+                    .filter(|e| e.node == id)
+                    .fold(None, |r: Option<Reads>, e| {
+                        Some(r.map_or(e.reads, |r| r.and(e.reads)))
+                    })
+                    .unwrap_or(Reads::Whole);
+                own.mul_f64(publishing.share(id, reads)) + rank[d.ix()]
+            })
             .max()
             .unwrap_or_default();
-        rank[i] = after + duration(NodeId(i as u32));
+        rank[i] = through.max(own);
         for d in &node.deps {
             let d = d.node;
             left[d.ix()] -= 1;
@@ -553,6 +632,7 @@ mod tests {
         plan,
         tests::{FakeStore, Graph},
     };
+    use crate::store::path::{OutputName, StorePath};
     use crate::worker::usage::Usage;
 
     const CAP: Resources = Resources {
@@ -869,6 +949,52 @@ mod tests {
     }
 
     #[test]
+    fn a_dependent_of_an_early_output_waits_for_that_share_of_its_build() {
+        // crate c1 compiles against c0's metadata; bin links both. c0
+        // takes 10 s and published its metadata 40% in, last time
+        let mut g = Graph::default();
+        let c0 = g.add("c0", false, &[]);
+        let meta = OutputName::new("meta").unwrap();
+        let meta_path = g.out(&c0).name().replace("c0", "c0-meta");
+        let meta_path =
+            StorePath::from_base_name(&format!("{}-{meta_path}", "a".repeat(32))).unwrap();
+        let crate::store::drv::Outputs::InputAddressed(m) =
+            &mut g.drvs.get_mut(&c0).unwrap().outputs
+        else {
+            unreachable!()
+        };
+        m.insert(meta.clone(), meta_path);
+        let c1 = g.add("c1", false, &[&c0]);
+        g.drvs
+            .get_mut(&c1)
+            .unwrap()
+            .input_drvs
+            .insert(c0.clone(), [meta.clone()].into());
+        let bin = g.add("bin", false, &[&c0, &c1]);
+        let p = plan(&g.drvs, &[bin], &mut FakeStore::default()).unwrap();
+        let id = |name: &str| p.nodes.iter().position(|n| n.pname == name).unwrap();
+        let secs = |_| Duration::from_secs(10);
+        // nothing known: c0 is all of its 10 s before c1
+        let r = ranks(&p, secs, &Publishing::none());
+        assert_eq!(r[id("c0")], Duration::from_secs(30));
+        let mut h = History::default();
+        let c0_node = &p.nodes[id("c0")];
+        h.record_published(&subject(c0_node, JobKind::Build), &meta, 0.4);
+        let r = ranks(&p, secs, &Publishing::of(&p, &h));
+        // c0's meta at 4 s, then c1 and bin, against bin after c0's 10 s
+        assert_eq!(r[id("c0")], Duration::from_secs(24));
+        assert_eq!(r[id("c1")], Duration::from_secs(20));
+        // an output never published early comes at the end
+        let pub_ = Publishing::of(&p, &h);
+        let declared = c0_node.outputs.as_ref().unwrap();
+        assert_eq!(
+            pub_.share(NodeId(id("c0") as u32), Reads::Outputs(declared.all())),
+            1.0
+        );
+        assert_eq!(pub_.share(NodeId(id("c0") as u32), Reads::Whole), 1.0);
+    }
+
+    #[test]
     fn rank_follows_the_longest_chain() {
         let mut g = Graph::default();
         let a = g.add("a", false, &[]);
@@ -884,7 +1010,7 @@ mod tests {
                 _ => 1,
             })
         };
-        let r = ranks(&p, secs);
+        let r = ranks(&p, secs, &Publishing::none());
         let id = |name: &str| p.nodes.iter().position(|n| n.pname == name).unwrap();
         assert_eq!(r[id("a")], Duration::from_secs(21));
         assert_eq!(r[id("c")], Duration::from_secs(16));

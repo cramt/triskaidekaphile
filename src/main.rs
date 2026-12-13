@@ -751,7 +751,11 @@ fn real_main(args: Args, lines: Option<stream::Lines>) -> Result<ExitCode, Strin
 
     let links: Vec<cost::Seat> = executors.iter().map(|e| e.profile.seat()).collect();
     let estimates: Vec<Vec<Estimate>> = cost::estimate_all(&plan, &history, &links);
-    let rank = cost::ranks(&plan, |n| estimates[0][n.ix()].duration);
+    let rank = cost::ranks(
+        &plan,
+        |n| estimates[0][n.ix()].duration,
+        &cost::Publishing::of(&plan, &history),
+    );
 
     if args.cmd == Cmd::Plan {
         print_plan(&plan, &|n| estimates[0][n.ix()], &rank);

@@ -823,7 +823,11 @@ mod tests {
     /// Runs the plan to the end on a simulated clock. Returns the makespan
     /// and each node's start time.
     fn simulate(plan: &Plan, ests: &[Estimate], caps: &[Resources]) -> (Duration, Vec<Duration>) {
-        let rank = crate::cost::ranks(plan, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            plan,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(plan, rank, caps);
         let mut now = Duration::ZERO;
         let mut running: BTreeMap<(Duration, NodeId), ()> = BTreeMap::new();
@@ -935,7 +939,11 @@ mod tests {
             est(Lane::Cpu, 1000, 1),
             est(Lane::Cpu, 1000, 100),
         ];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[two_slots]);
         let first: Vec<&str> = s
             .admit(first_fit(|n, _| ests[n.ix()]))
@@ -971,7 +979,11 @@ mod tests {
             est(Lane::Net, 0, 5),
             est(Lane::Cpu, 1000, 5),
         ];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[two_slots]);
         let first: Vec<&str> = s
             .admit(first_fit(|n, _| ests[n.ix()]))
@@ -1004,7 +1016,7 @@ mod tests {
             disk_iops: 250,
             ..CAP
         };
-        let rank = crate::cost::ranks(&p, |_| unpack.duration);
+        let rank = crate::cost::ranks(&p, |_| unpack.duration, &crate::cost::Publishing::none());
         let mut s = Scheduler::new(&p, rank, &[hdd]);
         let first = s.admit(first_fit(|_, _| unpack));
         // cpu alone would have admitted 32
@@ -1063,7 +1075,11 @@ mod tests {
             ("d", K::Build, &[]),
         ]);
         let ests = [est(Lane::Cpu, 1000, 1); 4];
-        let rank = crate::cost::ranks(&p, |_| Duration::from_secs(1));
+        let rank = crate::cost::ranks(
+            &p,
+            |_| Duration::from_secs(1),
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP]);
         let adm = s.admit(first_fit(|n, _| ests[n.ix()]));
         assert_eq!(adm.len(), 2);
@@ -1081,7 +1097,11 @@ mod tests {
             ("c", K::Build, &[]),
         ]);
         let ests = [est(Lane::Cpu, 5000, 1); 3];
-        let rank = crate::cost::ranks(&p, |_| Duration::from_secs(1));
+        let rank = crate::cost::ranks(
+            &p,
+            |_| Duration::from_secs(1),
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP]);
         assert_eq!(s.admit(first_fit(|n, _| ests[n.ix()])).len(), 1);
         assert_eq!(s.executors()[0].used.cpu_milli, 5000);
@@ -1089,7 +1109,11 @@ mod tests {
 
     /// Admits everything that fits on two executors, first fit.
     fn two(p: &Plan, ests: &[Estimate]) -> Scheduler {
-        let rank = crate::cost::ranks(p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         Scheduler::new(p, rank, &[CAP, CAP])
     }
 
@@ -1125,7 +1149,11 @@ mod tests {
     fn a_raced_job_holds_every_machine_it_runs_on_until_one_run_ends_it() {
         let p = plan_of(&[("a", K::Build, &[]), ("b", K::Build, &[0])]);
         let ests = [est(Lane::Cpu, 2000, 10), est(Lane::Cpu, 1000, 10)];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP, CAP, CAP]);
         let a = s.admit(first_fit(|n, _| ests[n.ix()]));
         assert_eq!(a[0].on, ExecutorId(0));
@@ -1314,7 +1342,11 @@ mod tests {
         ]);
         let (meta, out) = pipelined(&mut p, 0, &[1]);
         let ests = [est(Lane::Cpu, 1000, 10); 3];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP]);
         assert_eq!(names(&p, &s.admit(first_fit(|n, _| ests[n.ix()]))), ["lib"]);
         assert!(s.admit(first_fit(|n, _| ests[n.ix()])).is_empty());
@@ -1352,7 +1384,11 @@ mod tests {
         meta: OutputSet,
         meta_at: &BTreeMap<usize, u64>,
     ) -> Duration {
-        let rank = crate::cost::ranks(plan, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            plan,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(plan, rank, &[CAP]);
         let mut now = Duration::ZERO;
         // (when, 0 publishes and 1 ends, which)
@@ -1420,7 +1456,11 @@ mod tests {
         ]);
         let (meta, _) = pipelined(&mut p, 0, &[1, 4]);
         let ests = [est(Lane::Cpu, 1000, 10); 9];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP]);
         assert_eq!(s.admit(first_fit(|n, _| ests[n.ix()])).len(), 2);
         assert_eq!(s.publish(NodeId(0), meta), Publish::First { ready: 1 });
@@ -1488,7 +1528,11 @@ mod tests {
         ]);
         let (meta, _) = pipelined(&mut p, 0, &[1, 3]);
         let ests = [est(Lane::Cpu, 1000, 10); 4];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP]);
         assert_eq!(s.admit(first_fit(|n, _| ests[n.ix()])).len(), 2);
         s.publish(NodeId(0), meta);
@@ -1522,7 +1566,11 @@ mod tests {
         let mut p = plan_of(&[("lib", K::Build, &[]), ("app", K::Build, &[0])]);
         let (meta, out) = pipelined(&mut p, 0, &[1]);
         let ests = [est(Lane::Cpu, 1000, 10); 2];
-        let rank = crate::cost::ranks(&p, |n| ests[n.ix()].duration);
+        let rank = crate::cost::ranks(
+            &p,
+            |n| ests[n.ix()].duration,
+            &crate::cost::Publishing::none(),
+        );
         let mut s = Scheduler::new(&p, rank, &[CAP, CAP]);
         s.admit(first_fit(|n, _| ests[n.ix()]));
         s.race(NodeId(0), ExecutorId(1), ests[0]);

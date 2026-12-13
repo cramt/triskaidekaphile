@@ -27,6 +27,7 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 
 use crate::scratch::Scratch;
+use crate::store::path::OutputName;
 use crate::store::shape::{Role, Shape};
 use crate::worker::usage::Usage;
 
@@ -271,6 +272,20 @@ pub struct History {
     /// outgrew Callisto's may fit luna's.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     ram_refused: BTreeSet<String>,
+    /// Per job key (the tiers of `jobs`, without a host: a share of the
+    /// run is the build's, not the machine's), per output, when a run
+    /// published it before it ended (`crate::pipeline`). An output no run
+    /// published early is not here, and is taken to come at the end.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    published: BTreeMap<String, BTreeMap<String, Share>>,
+}
+
+/// When in its run a build published an output, as a share of the run's
+/// build time (staging aside): 0 at its start, 1 at its end.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Share {
+    pub runs: u32,
+    pub share: f64,
 }
 
 /// What history knows of a job's memory, for whether its build dir fits in
@@ -564,6 +579,35 @@ impl History {
         }
     }
 
+    /// A run of `s` published `output` this share of the way through its
+    /// build, under every tier's key.
+    pub fn record_published(&mut self, s: &Subject, output: &OutputName, share: f64) {
+        let share = share.clamp(0.0, 1.0);
+        for k in [exact_key(s), Some(pname_key(s)), shape_key(s)]
+            .into_iter()
+            .flatten()
+        {
+            self.published
+                .entry(k)
+                .or_default()
+                .entry(output.to_string())
+                .and_modify(|x| {
+                    x.runs += 1;
+                    x.share = ewma(x.share, share);
+                })
+                .or_insert(Share { runs: 1, share });
+        }
+    }
+
+    /// How far through its build `s` is expected to publish `output`, from
+    /// the closest tier that saw it published early; `None` if none did.
+    pub fn published_share(&self, s: &Subject, output: &OutputName) -> Option<f64> {
+        [exact_key(s), Some(pname_key(s)), shape_key(s)]
+            .into_iter()
+            .flatten()
+            .find_map(|k| Some(self.published.get(&k)?.get(output.as_str())?.share))
+    }
+
     /// Records one job under every tier's key.
     pub fn record_job(&mut self, s: &Subject, m: &Measured) {
         for k in [exact_key(s), Some(pname_key(s)), shape_key(s)]
@@ -842,6 +886,7 @@ mod v1 {
             links: old.links,
             overruns: old.overruns,
             ram_refused: Default::default(),
+            published: Default::default(),
         };
         (h, report)
     }
@@ -1089,6 +1134,45 @@ mod tests {
     }
 
     const CALLISTO: &str = "ssh:callisto.tailaf2719.ts.net";
+
+    #[test]
+    fn a_publish_share_is_learned_per_output_and_found_by_tier() {
+        let mut h = History::default();
+        let shape = Some(Shape(7));
+        let s = |pname| Subject {
+            kind: JobKind::Build,
+            system: "x86_64-linux",
+            pname,
+            role: None,
+            shape,
+        };
+        let (meta, out) = (
+            OutputName::new("meta").unwrap(),
+            OutputName::new("out").unwrap(),
+        );
+        assert_eq!(
+            h.published_share(&s("serde"), &meta),
+            None,
+            "unknown until measured"
+        );
+        h.record_published(&s("serde"), &meta, 0.4);
+        h.record_published(&s("serde"), &meta, 0.6);
+        assert!((h.published_share(&s("serde"), &meta).unwrap() - 0.5).abs() < 1e-9);
+        assert_eq!(h.published_share(&s("serde"), &out), None);
+        // a crate never built, built the same way
+        assert!(h.published_share(&s("tokio"), &meta).is_some());
+        h.record_published(&s("odd"), &meta, 7.0);
+        let dir = std::env::temp_dir().join(format!("tk-publish-{}", std::process::id()));
+        let path = dir.join("history.json");
+        h.save(&path).unwrap();
+        let back = History::load(&path);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            back.published_share(&s("odd"), &meta),
+            Some(1.0),
+            "a share is at most the run"
+        );
+    }
 
     fn cockatrice() -> Subject<'static> {
         Subject {

@@ -859,7 +859,11 @@ pub fn replay(
     let (mut plan, mut drvs) = plan_of(dag, knobs.start);
     let seats: Vec<crate::cost::Seat> = profiles.iter().map(Profile::seat).collect();
     let estimates = crate::cost::estimate_all(&plan, history, &seats);
-    let rank = crate::cost::ranks(&plan, |n| estimates[0][n.ix()].duration);
+    let rank = crate::cost::ranks(
+        &plan,
+        |n| estimates[0][n.ix()].duration,
+        &crate::cost::Publishing::of(&plan, history),
+    );
     let holdings = Mutex::new(Holdings::new(profiles.len()));
     let drv_bytes: BTreeMap<&str, u64> = dag
         .iter()

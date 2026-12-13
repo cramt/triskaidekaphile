@@ -51,7 +51,11 @@ fn a_build_that_fails_in_ram_is_built_again_on_disk_and_kept_there() {
     }
     let seats: Vec<crate::cost::Seat> = profiles.iter().map(Profile::seat).collect();
     let estimates = crate::cost::estimate_all(&plan, &history, &seats);
-    let rank = crate::cost::ranks(&plan, |n| estimates[0][n.ix()].duration);
+    let rank = crate::cost::ranks(
+        &plan,
+        |n| estimates[0][n.ix()].duration,
+        &crate::cost::Publishing::none(),
+    );
     let holdings = Mutex::new(Holdings::new(1));
     let mut world = Scripted {
         now: Duration::ZERO,

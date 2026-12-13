@@ -377,7 +377,11 @@ fn run_scenario(sc: &Scenario) -> serde_json::Value {
     let mut history = History::default();
     let seats: Vec<crate::cost::Seat> = profiles.iter().map(Profile::seat).collect();
     let estimates = crate::cost::estimate_all(&plan, &history, &seats);
-    let rank = crate::cost::ranks(&plan, |n| estimates[0][n.ix()].duration);
+    let rank = crate::cost::ranks(
+        &plan,
+        |n| estimates[0][n.ix()].duration,
+        &crate::cost::Publishing::of(&plan, &history),
+    );
     let holdings = Mutex::new(Holdings::new(profiles.len()));
     let feeding = sc.growths.is_some();
     let mut world = Scripted {

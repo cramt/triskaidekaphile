@@ -470,13 +470,7 @@ const TICK: Duration = Duration::from_secs(5);
 /// shorter tick only spins.
 const FEED_TICK: Duration = Duration::from_millis(50);
 
-fn job_kind(class: &Class) -> Option<JobKind> {
-    match class {
-        Class::Substitute { .. } | Class::Prefetch { .. } => None,
-        Class::Fetch { .. } => Some(JobKind::Fetch),
-        Class::Build { .. } => Some(JobKind::Build),
-    }
-}
+use crate::cost::job_kind;
 
 /// What to ask the daemon for one node.
 fn request(class: &Class) -> Vec<DerivedPath> {
@@ -746,7 +740,11 @@ impl<'a> Core<'a> {
                 *estimates = crate::cost::estimate_all(plan, history, links);
                 sched.grow(
                     plan,
-                    crate::cost::ranks(plan, |n| estimates[0][n.ix()].duration),
+                    crate::cost::ranks(
+                        plan,
+                        |n| estimates[0][n.ix()].duration,
+                        &crate::cost::Publishing::of(plan, history),
+                    ),
                 );
                 attempts.resize(plan.nodes.len(), 0);
                 *total += plan.nodes.len() - from;
@@ -1616,7 +1614,11 @@ impl<'a> Core<'a> {
         // to run is costed again, and the critical path with it
         if ok && job_kind(&n.class).is_some() {
             *estimates = crate::cost::estimate_all(plan, history, links);
-            sched.set_ranks(crate::cost::ranks(plan, |n| estimates[0][n.ix()].duration));
+            sched.set_ranks(crate::cost::ranks(
+                plan,
+                |n| estimates[0][n.ix()].duration,
+                &crate::cost::Publishing::of(plan, history),
+            ));
         }
     }
 
