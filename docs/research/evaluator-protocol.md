@@ -105,8 +105,11 @@ The rule now, per derivation as it arrives:
 | what's known | decision | why |
 |---|---|---|
 | every output valid at home | nothing | |
-| `allowSubstitutes = false`, not valid | **build now** | Nix never substitutes these, so no cache need be asked; they're `writeText`, `runCommandLocal`, unit files: tiny |
 | otherwise | nothing yet, caches not asked | most of the closure is cached build-time tail nobody will want |
+
+(The first version of this rule built `allowSubstitutes = false`
+derivations at once, then held them unasked until wanted. Both were wrong;
+see "What was wrong with the stream planner".)
 
 When something is built, or a root is named, what it wants is resolved
 from there down, one cache query per level (as `plan::plan` does): cached
@@ -506,6 +509,21 @@ re-reading 34,098 `.drv` files.
   checked against the home store and matched with remembered cache hits,
   so a root resolves quickly when it comes; the during-evaluation asking
   and the bottom-up asks went with the inference they served.
+- **`allowSubstitutes = false` held without asking**: after the bets went,
+  such a derivation was still decided "run once wanted" without a cache
+  query. A host's deploy profile, its toplevel and `system-path` are all
+  `allowSubstitutes = false` and all cached (CI pushes the runtime
+  closure), so the root ran, wanted the toplevel, which ran, and so on
+  down. Now they are asked about from the top like anything else, as the
+  batch planner does: a cached root stops the descent.
+- **Decided on every output, read on some**: a derivation was a build
+  unless every missing output was cached, but a consumer reads some. CI
+  pushes `out`, not `dev`, so venus's sudo, openssh and systemd were
+  built for their `out`, and the armv7l cross toolchain under them.
+  `want_outputs` now substitutes the wanted outputs a cache has. Venus's
+  deploy against an empty store: 432 builds before both fixes, 0 after
+  (batch: 0); saturn's, just after CI pushed it: 396, then 0, with 142
+  narinfo requests instead of 8,883.
 - **Remembered misses**: kept an hour, as Nix's negative TTL, and trusted
   by the planner. A deploy is evaluated right when CI pushes its systems,
   and a stale miss turns a substitute into a build. Misses are now kept a

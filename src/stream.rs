@@ -10,13 +10,12 @@
 //! What is sure is the hard part. The batch planner (`crate::plan`) decides
 //! consumers first, so a dependency that only a substituted path needs is
 //! never built or asked about. Here consumers come last. Each derivation is
-//! read and checked against the home store as it comes, which is cheap, and
-//! only one kind starts at once: one Nix would never substitute
-//! (`allowSubstitutes = false`, a `writeText` or a unit file), which needs
-//! no cache asked. Everything else waits until something built wants it or
-//! a root is named, and is then resolved from there down, a cache query a
-//! level, as the batch planner does. At `eof` every planned job no root
-//! needs is dropped if it has not started.
+//! read and checked against the home store as it comes, which is cheap,
+//! and nothing starts on a bet: it waits until a root is named, and is then
+//! resolved from there down, a cache query a level, as the batch planner
+//! does, `allowSubstitutes = false` or not, each output a consumer reads
+//! decided on its own. At `eof` every planned job no root needs is dropped
+//! if it has not started.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read};
@@ -144,7 +143,8 @@ enum Status {
     Unknown,
     /// Every missing output is in a cache; substituted once wanted.
     Cached,
-    /// No cache has it, or Nix would not substitute it: run once wanted.
+    /// No cache has some output: run once an output no cache has is
+    /// wanted (`Planner::want_outputs`).
     Held,
     Run(NodeId),
 }
@@ -287,11 +287,15 @@ impl Planner {
         for (p, d) in new {
             batch.push(p.clone());
             self.new_drvs.push((p.clone(), d.clone()));
+            // One Nix never substitutes (`allowSubstitutes = false`) is
+            // asked about like any other, as the batch planner does: CI
+            // pushes runtime closures, so a host's toplevel and the config
+            // under it are cached all the same. Held without asking, venus's
+            // deploy profile ran, and the toplevel, and system-path, each
+            // wanting every output of what it reads, down to the armv7l
+            // cross toolchain: 432 builds where the batch plan has none.
             let status = if self.missing(&d).next().is_none() {
                 Status::Valid
-            } else if !d.allow_substitutes {
-                // Nix never substitutes it: no cache need be asked
-                Status::Held
             } else {
                 Status::Unknown
             };
@@ -508,15 +512,29 @@ impl Planner {
         if valid {
             return Ok(Vec::new());
         }
+        // Held is decided on every output, a consumer reads some: CI pushes
+        // runtime closures, so a package's `out` is cached while its `dev`
+        // is not, and building it for `out` built venus's armv7l cross
+        // toolchain under it too. What the caches have of `outs` is
+        // substituted, as the batch planner, deciding on wanted outputs,
+        // does.
+        let wanted_cached = || {
+            outs.iter().all(|o| {
+                self.drvs[d]
+                    .outputs
+                    .path(o)
+                    .is_some_and(|p| self.valid.contains(p) || self.cached.contains_key(p))
+            })
+        };
         match self.status[d] {
             Status::Valid => Ok(Vec::new()),
             Status::Unknown => unreachable!("{d} is wanted before it was resolved"),
             Status::Run(id) => Ok(vec![self.reading(id, outs)]),
-            Status::Held => {
+            Status::Held if !wanted_cached() => {
                 let id = self.run(d, q)?;
                 Ok(vec![self.reading(id, outs)])
             }
-            Status::Cached => {
+            Status::Held | Status::Cached => {
                 let mut ids = Vec::new();
                 for o in outs {
                     let p = self.drvs[d]
@@ -1077,6 +1095,38 @@ mod tests {
     }
 
     #[test]
+    fn a_wanted_output_a_cache_has_is_substituted_though_another_is_missing() {
+        // venus's sudo: CI pushes runtime closures, so its `out` is cached
+        // and its `dev` is not. A unit file (never substituted) reads
+        // `out`; the stream took sudo for a build over a missing `dev`,
+        // and with it the armv7l cross toolchain under it, where the batch
+        // planner, deciding on wanted outputs, substitutes
+        let mut g = Graph::default();
+        let toolchain = g.add("toolchain", false, &[]);
+        let sudo = g.add("sudo", false, &[&toolchain]);
+        let out = g.out(&sudo);
+        let dev = StorePath::parse(&format!("/nix/store/{}-sudo-dev", "d".repeat(32))).unwrap();
+        g.drvs.get_mut(&sudo).unwrap().outputs = crate::store::drv::Outputs::InputAddressed(
+            [
+                (OutputName::out(), out.clone()),
+                (OutputName::new("dev").unwrap(), dev),
+            ]
+            .into(),
+        );
+        let unit = g.add("unit", false, &[&sudo]);
+        local_only(&mut g, &unit);
+        let mut s = FakeStore::default();
+        s.substitutable.insert(out);
+        let mut p = Planner::default();
+        p.add(in_order(&g, &[&toolchain, &sudo, &unit]), &mut s)
+            .unwrap();
+        p.want(&unit, &Wanted::All, &mut s).unwrap();
+        assert_eq!(label(p.plan(), "unit"), Some("build"));
+        assert_eq!(label(p.plan(), "sudo"), Some("substitute"));
+        assert_eq!(label(p.plan(), "toolchain"), None, "{:?}", p.plan().nodes);
+    }
+
+    #[test]
     fn a_miss_heard_before_is_asked_again() {
         // the fake remembers app, but has it only now: as a deploy's
         // system is pushed by CI after an earlier run missed it
@@ -1158,7 +1208,7 @@ mod tests {
     }
 
     #[test]
-    fn what_nix_never_substitutes_is_built_once_wanted_and_never_asked_about() {
+    fn what_nix_never_substitutes_is_asked_about_once_wanted_and_built_on_a_miss() {
         // a config file built from a cached package, and a new package
         // nothing has asked for
         let mut g = Graph::default();
@@ -1170,22 +1220,46 @@ mod tests {
         s.substitutable.insert(g.out(&cc));
         let mut p = Planner::default();
         p.add(in_order(&g, &[&cc, &conf, &lib]), &mut s).unwrap();
-        assert_eq!(
-            p.counts(),
-            Counts {
-                valid: 0,
-                unknown: 2,
-                cached: 0,
-                held: 1,
-                run: 0
-            }
-        );
+        assert!(s.asked_substitutable.is_empty(), "nothing before a root");
         p.want(&conf, &Wanted::All, &mut s).unwrap();
         assert_eq!(label(p.plan(), "etc-conf"), Some("build"));
         assert_eq!(label(p.plan(), "cc"), Some("substitute"));
         assert_eq!(label(p.plan(), "lib"), None);
         let asked: BTreeSet<&str> = s.asked_substitutable.iter().map(|p| p.name()).collect();
-        assert_eq!(asked, BTreeSet::from(["cc"]), "not etc-conf, nor lib");
+        assert_eq!(asked, BTreeSet::from(["etc-conf", "cc"]), "not lib");
+    }
+
+    /// venus's deploy: the profile, its toplevel and system-path are all
+    /// `allowSubstitutes = false`, and all in a cache, as CI pushed them
+    /// with the system's runtime closure; what they are built from is not.
+    #[test]
+    fn a_cached_root_nix_never_substitutes_is_substituted_and_nothing_under_it_runs() {
+        let mut g = Graph::default();
+        let toolchain = g.add("toolchain", false, &[]);
+        let pkg = g.add("pkg", false, &[&toolchain]);
+        let path = g.add("system-path", false, &[&pkg]);
+        let top = g.add("toplevel", false, &[&path]);
+        for d in [&path, &top] {
+            local_only(&mut g, d);
+        }
+        let mut s = FakeStore::default();
+        for d in [&pkg, &path, &top] {
+            s.substitutable.insert(g.out(d));
+        }
+        let mut p = Planner::default();
+        p.add(in_order(&g, &[&toolchain, &pkg, &path, &top]), &mut s)
+            .unwrap();
+        p.want(&top, &Wanted::All, &mut s).unwrap();
+        assert_eq!(label(p.plan(), "toplevel"), Some("substitute"));
+        assert_eq!(label(p.plan(), "toolchain"), None, "{:?}", p.plan().nodes);
+        assert!(
+            p.plan()
+                .nodes
+                .iter()
+                .all(|n| n.class.label() == "substitute"),
+            "{:?}",
+            p.plan().nodes
+        );
     }
 
     #[test]
