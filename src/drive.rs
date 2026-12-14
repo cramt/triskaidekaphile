@@ -578,6 +578,10 @@ pub struct Core<'a> {
     /// Jobs a run of which failed with its build dir in RAM: they build on
     /// disk for the rest of the run, wherever they go.
     ram_failed: BTreeSet<NodeId>,
+    /// The executors each job was lost on this run: its next attempt goes
+    /// elsewhere while somewhere else can build it, since a machine that
+    /// dropped its connection three times in a row would only drop it again.
+    lost_on: BTreeMap<NodeId, BTreeSet<ExecutorId>>,
     /// The placer's view of what runs where: each run's expected end,
     /// charge, and the cpu it is taken to crowd with (`Placer::crowds`).
     running: Vec<BTreeMap<NodeId, (Duration, Resources, u32)>>,
@@ -677,6 +681,7 @@ impl<'a> Core<'a> {
             finished,
             attempts,
             ram_failed: BTreeSet::new(),
+            lost_on: BTreeMap::new(),
             running,
             live,
             next_ticket,
@@ -712,6 +717,7 @@ impl<'a> Core<'a> {
             total,
             attempts,
             ram_failed,
+            lost_on,
             running,
             live,
             next_ticket,
@@ -994,6 +1000,7 @@ impl<'a> Core<'a> {
             now,
             log: !quiet,
             events: Some(log),
+            lost_on,
         };
         let admitted = sched.admit_ordering(
             |head, views| match policy.head_order {
@@ -1303,6 +1310,7 @@ impl<'a> Core<'a> {
             finished,
             attempts,
             ram_failed,
+            lost_on,
             running,
             live,
             log,
@@ -1431,7 +1439,15 @@ impl<'a> Core<'a> {
                 );
                 report.lost.push(profiles[e.ix()].name.clone());
             }
-            if attempts[d.node.ix()] < policy.max_attempts {
+            let lost_here = lost_on.entry(d.node).or_default();
+            lost_here.insert(d.on);
+            // another machine that can build it and hasn't lost it yet is
+            // worth a try whatever the count: the loss was the machine's
+            let untried = profiles.iter().enumerate().any(|(i, p)| {
+                !lost_here.contains(&ExecutorId::from_ix(i))
+                    && p.platform.can_build(&n.system, &n.features)
+            });
+            if attempts[d.node.ix()] < policy.max_attempts || untried {
                 log.borrow_mut().push(
                     d.ended,
                     What::Requeue {

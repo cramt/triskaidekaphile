@@ -230,6 +230,9 @@ pub struct Placer<'a> {
     pub log: bool,
     /// Where each placement that runs is logged, with its terms.
     pub events: Option<&'a RefCell<crate::record::Log>>,
+    /// The executors each job was lost on this run, which it avoids while
+    /// another can build it.
+    pub lost_on: &'a BTreeMap<NodeId, BTreeSet<ExecutorId>>,
 }
 
 impl Placer<'_> {
@@ -439,6 +442,13 @@ impl Placer<'_> {
             })
             .map(|v| (v.id, self.terms(node, v, Nth::First)))
             .collect();
+        let all = match self.lost_on.get(&node) {
+            Some(lost) if all.iter().any(|(id, _)| !lost.contains(id)) => all
+                .into_iter()
+                .filter(|(id, _)| !lost.contains(id))
+                .collect(),
+            _ => all,
+        };
         let best = self.choose(&all, views);
         (all, best)
     }
@@ -709,8 +719,11 @@ mod tests {
             now: Duration::ZERO,
             log: false,
             events: None,
+            lost_on: &NOT_LOST,
         }
     }
+
+    static NOT_LOST: BTreeMap<NodeId, BTreeSet<ExecutorId>> = BTreeMap::new();
 
     #[test]
     fn a_core_and_its_second_thread_take_one_and_a_half_cores_of_charge() {
@@ -725,6 +738,52 @@ mod tests {
         e.physical_cores = 8;
         assert_eq!(crowding(&e, 8000, knee), 1.0);
         assert_eq!(crowding(&e, 12000, knee), 1.5);
+    }
+
+    #[test]
+    fn a_job_lost_on_a_machine_tries_another_before_it_again() {
+        // as in a_node_goes_where_its_inputs_are the far executor wins, but
+        // the job was lost there: Callisto dropped its connection while
+        // copying inputs three times in a row, and the job failed where
+        // luna would have built it
+        let (plan, execs, history) = (one_build(), executors(), History::default());
+        let big = sp("big-input");
+        let holdings = Mutex::new(Holdings::new(2));
+        holdings
+            .lock()
+            .unwrap()
+            .mark(ExecutorId::from_ix(1), [big.clone()]);
+        let paths = Arc::new(BTreeSet::from([big]));
+        let inputs = move |_| NodeInputs {
+            paths: paths.clone(),
+        };
+        let subs = BTreeMap::new();
+        let place_after = |lost: &[usize]| {
+            let lost_on = BTreeMap::from([(
+                NodeId(0),
+                lost.iter().map(|&i| ExecutorId::from_ix(i)).collect(),
+            )]);
+            let p = Placer {
+                lost_on: &lost_on,
+                ..placer(
+                    &plan,
+                    &execs,
+                    &history,
+                    &holdings,
+                    &subs,
+                    &inputs,
+                    vec![vec![], vec![]],
+                )
+            };
+            match p.place(NodeId(0), &views(0)) {
+                Placement::Run { on, .. } => on.ix(),
+                other => panic!("not placed: {other:?}"),
+            }
+        };
+        assert_eq!(place_after(&[]), 1);
+        assert_eq!(place_after(&[1]), 0);
+        // lost everywhere: back to the best of them
+        assert_eq!(place_after(&[0, 1]), 1);
     }
 
     #[test]
