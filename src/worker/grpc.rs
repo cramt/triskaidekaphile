@@ -186,6 +186,11 @@ fn channel(ep: &Endpoint) -> io::Result<Channel> {
     Ok(c)
 }
 
+/// What the host's connection, and one call on it, may have in flight
+/// towards us. h2 allows half the connection's in small frames.
+const CONNECTION_WINDOW: u32 = 64 << 20;
+const STREAM_WINDOW: u32 = 16 << 20;
+
 /// Timeouts as ssh's (`super::SSH_OPTIONS`): an unreachable host fails within
 /// 10 s, and one that vanishes mid-build is dropped after HTTP/2 pings go
 /// unanswered, even while the build says nothing. 20 s is what the server's
@@ -198,9 +203,17 @@ fn configure(ep: &Endpoint) -> Result<TonicEndpoint, String> {
         .keep_alive_timeout(Duration::from_secs(20))
         .keep_alive_while_idle(true)
         .tcp_nodelay(true)
-        // NARs stream through here; h2's default 64 KiB window would cap a
-        // copy at 64 KiB per round trip
-        .http2_adaptive_window(true);
+        // NARs stream through here, so the windows are wide: h2's default
+        // 64 KiB would cap a copy at 64 KiB per round trip. And fixed, not
+        // adaptive: h2 (0.4.16 on) closes the connection with GOAWAY
+        // ENHANCE_YOUR_CALM (`too_many_data_frames`) once the small DATA
+        // frames it has taken in outweigh half the connection window, and
+        // a build log is one small frame per line, a few hundred of them to
+        // one read off the tailnet. The adaptive window starts at 64 KiB and
+        // grows only with bulk throughput, so a chatty build on Callisto
+        // ended the host's shared connection, every call on it with it.
+        .initial_connection_window_size(CONNECTION_WINDOW)
+        .initial_stream_window_size(STREAM_WINDOW);
     if let Tls::On { ca, client } = &ep.tls {
         let mut tls = ClientTlsConfig::new().domain_name(ep.host.clone());
         tls = match ca {

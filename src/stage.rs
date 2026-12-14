@@ -46,6 +46,16 @@ impl Holdings {
         self.valid[on.ix()].clear();
     }
 
+    /// A run on `on` failed, so `paths` it was staged with may not be
+    /// there after all: the next staging there asks again. saturn's tk took luna
+    /// to hold dbus's `.drv` when it did not, and every race there failed
+    /// at once with "failed to obtain derivation", staging nothing.
+    pub fn doubt<'a>(&mut self, on: ExecutorId, paths: impl IntoIterator<Item = &'a StorePath>) {
+        for p in paths {
+            self.valid[on.ix()].remove(p);
+        }
+    }
+
     /// Whether any executor but those in `except` holds `p`.
     pub fn held_elsewhere(&self, p: &StorePath, except: &[ExecutorId]) -> bool {
         self.valid
@@ -382,6 +392,18 @@ mod tests {
 
     fn sp(n: char) -> StorePath {
         StorePath::parse(&format!("/nix/store/{}-{n}", n.to_string().repeat(32))).unwrap()
+    }
+
+    #[test]
+    fn a_doubted_path_is_asked_about_again_only_there() {
+        let (a, b) = (ExecutorId::from_ix(0), ExecutorId::from_ix(1));
+        let mut h = Holdings::new(2);
+        h.mark(a, [sp('d'), sp('b')]);
+        h.mark(b, [sp('d'), sp('b')]);
+        h.doubt(b, [&sp('d')]);
+        assert!(!h.holds(b, &sp('d')));
+        assert!(h.holds(b, &sp('b')));
+        assert!(h.holds(a, &sp('d')));
     }
 
     fn info(refs: &[StorePath]) -> (Holder, PathInfo) {

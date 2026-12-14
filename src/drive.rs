@@ -1319,6 +1319,7 @@ impl<'a> Core<'a> {
             running,
             live,
             log,
+            needs,
             ..
         } = self;
         let (plan, drvs, history): (&mut Plan, &mut BTreeMap<DrvPath, Derivation>, &mut History) =
@@ -1340,6 +1341,19 @@ impl<'a> Core<'a> {
             ticket: d.ticket,
             ended: e,
         };
+        // Only the `.drv`s: what a failed run was staged with may not be
+        // there after all. Not the inputs' outputs, which say where a
+        // finished job's outputs still are when a machine is lost, and not
+        // home, whose temp roots hold every `.drv` of the run.
+        if d.on != home
+            && matches!(d.result, Err(JobError::Failed(_) | JobError::Lost(_)))
+            && let Some(need) = needs.get(&d.node)
+        {
+            holdings
+                .lock()
+                .expect("holdings")
+                .doubt(d.on, need.iter().filter(|p| p.name().ends_with(".drv")));
+        }
         let Some(i) = live
             .get(&d.node)
             .and_then(|v| v.iter().position(|l| l.ticket == d.ticket))
