@@ -34,6 +34,18 @@ socket and the ssh child's pipes do.
   and the connection's thread reads from that queue. The writer sends into
   another bounded queue that is the call's request stream. Each queue
   holds 4 chunks, so a connection buffers at most about 1 MiB each way.
+- **Wide, fixed windows.** The connection's receive window is 64 MiB and
+  a call's 16 MiB, not HTTP/2's adaptive window. h2 0.4.16 and later end a
+  connection with GOAWAY `ENHANCE_YOUR_CALM` (`too_many_data_frames`) once
+  the small DATA frames they have taken in outweigh half the connection
+  window. A build log is one small frame a line, and off the tailnet a
+  few hundred come in one read, before the reading thread is scheduled.
+  The adaptive window starts at 64 KiB and grows only with bulk
+  throughput, so a chatty build ended the host's one connection and every
+  call on it: 4 builds of 300,000 lines each on Callisto were each lost 3
+  times (3 to 4 GOAWAYs a run), and none are with these windows
+  (`bench/grpc-chatty.sh`). Copies are as fast: 200 MB in 15.5 s either
+  way. Callisto's daemon logs `too_many_data_frames` when it happens.
 - **Timeouts as ssh's.** A connect times out after 10 s. HTTP/2 pings
   every 20 s, answered within 20 s, drop a host that vanished during a
   long, silent build. The server sends pings at the same interval and
