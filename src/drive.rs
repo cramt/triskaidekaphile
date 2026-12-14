@@ -578,10 +578,14 @@ pub struct Core<'a> {
     /// Jobs a run of which failed with its build dir in RAM: they build on
     /// disk for the rest of the run, wherever they go.
     ram_failed: BTreeSet<NodeId>,
-    /// The executors each job was lost on this run: its next attempt goes
-    /// elsewhere while somewhere else can build it, since a machine that
-    /// dropped its connection three times in a row would only drop it again.
-    lost_on: BTreeMap<NodeId, BTreeSet<ExecutorId>>,
+    /// The executors a run of each job ended in an error on this run, lost
+    /// or dropped while another run went on: its next attempt goes
+    /// elsewhere while somewhere else can build it, and it is not raced
+    /// there again. A machine that dropped its connection three times in a
+    /// row would only drop it again, and a race that failed at once there
+    /// would fail at once again (saturn raced dbus onto luna thousands of
+    /// times that way, its `.drv` missing there).
+    failed_on: BTreeMap<NodeId, BTreeSet<ExecutorId>>,
     /// The placer's view of what runs where: each run's expected end,
     /// charge, and the cpu it is taken to crowd with (`Placer::crowds`).
     running: Vec<BTreeMap<NodeId, (Duration, Resources, u32)>>,
@@ -681,7 +685,7 @@ impl<'a> Core<'a> {
             finished,
             attempts,
             ram_failed: BTreeSet::new(),
-            lost_on: BTreeMap::new(),
+            failed_on: BTreeMap::new(),
             running,
             live,
             next_ticket,
@@ -717,7 +721,7 @@ impl<'a> Core<'a> {
             total,
             attempts,
             ram_failed,
-            lost_on,
+            failed_on,
             running,
             live,
             next_ticket,
@@ -1000,7 +1004,7 @@ impl<'a> Core<'a> {
             now,
             log: !quiet,
             events: Some(log),
-            lost_on,
+            failed_on,
         };
         let admitted = sched.admit_ordering(
             |head, views| match policy.head_order {
@@ -1079,6 +1083,7 @@ impl<'a> Core<'a> {
                     .filter(|v| {
                         !(hedge.is_some() && unmeasured && unmeasured_on[v.id.ix()] > 0)
                             && !here.contains(&v.id)
+                            && !failed_on.get(&node).is_some_and(|f| f.contains(&v.id))
                             && v.health == Health::Up
                             && profiles[v.id.ix()]
                                 .platform
@@ -1310,7 +1315,7 @@ impl<'a> Core<'a> {
             finished,
             attempts,
             ram_failed,
-            lost_on,
+            failed_on,
             running,
             live,
             log,
@@ -1372,6 +1377,7 @@ impl<'a> Core<'a> {
             );
             log.borrow_mut().push(d.ended, ended(Ending::Dropped));
             sched.drop_run(d.node, d.on);
+            failed_on.entry(d.node).or_default().insert(d.on);
             report
                 .trace
                 .push(trace_entry(n, exec, &d, false, crowd_end));
@@ -1439,12 +1445,12 @@ impl<'a> Core<'a> {
                 );
                 report.lost.push(profiles[e.ix()].name.clone());
             }
-            let lost_here = lost_on.entry(d.node).or_default();
-            lost_here.insert(d.on);
+            let failed_here = failed_on.entry(d.node).or_default();
+            failed_here.insert(d.on);
             // another machine that can build it and hasn't lost it yet is
             // worth a try whatever the count: the loss was the machine's
             let untried = profiles.iter().enumerate().any(|(i, p)| {
-                !lost_here.contains(&ExecutorId::from_ix(i))
+                !failed_here.contains(&ExecutorId::from_ix(i))
                     && p.platform.can_build(&n.system, &n.features)
             });
             if attempts[d.node.ix()] < policy.max_attempts || untried {

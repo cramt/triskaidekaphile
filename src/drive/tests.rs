@@ -55,6 +55,9 @@ struct Machine {
     watched: bool,
     /// When its owner says no, from and to.
     nah: Option<(f64, f64)>,
+    /// Every race run here fails a second in, as one did over and over on
+    /// saturn's luna, its `.drv` missing there.
+    races_fail: bool,
 }
 
 const MACHINE: Machine = Machine {
@@ -66,6 +69,7 @@ const MACHINE: Machine = Machine {
     leaves: None,
     watched: false,
     nah: None,
+    races_fail: false,
 };
 
 fn secs(s: f64) -> Duration {
@@ -261,6 +265,12 @@ impl World for Scripted<'_> {
         // a scratch tree bigger than the RAM dir it was given
         if self.spec[l.node.ix()].0.starts_with("overflows") && l.opts.build_dir.is_some() {
             result = Err(JobError::Failed("No space left on device".into()));
+        }
+        if l.raced && m.races_fail {
+            end = self.now + secs(1.0);
+            result = Err(JobError::Failed(
+                "DependencyFailed: failed to obtain derivation".into(),
+            ));
         }
         if let Some(t) = m.leaves
             && end > secs(t)
@@ -765,6 +775,39 @@ fn a_crate_starts_on_its_dependencys_metadata_on_another_machine() {
         .as_f64()
         .unwrap();
     assert!((share - 0.4).abs() < 1e-9, "{share}");
+}
+
+/// saturn's run raced dbus onto luna, the race failed at once, and it
+/// raced it there again, thousands of times; luna's own run hedged iets
+/// onto Callisto 454 times, each dropped. A machine a run of a job failed
+/// on is not raced for it again.
+#[test]
+fn a_race_that_failed_on_a_machine_is_not_run_there_again() {
+    let sc = Scenario {
+        name: "races-fail",
+        spec: &[("long", K::Build, &[], 100.0, 1.0)],
+        machines: vec![
+            Machine {
+                slow: 4.0,
+                ..pool()[0].clone()
+            },
+            Machine {
+                races_fail: true,
+                ..far("ssh-ng://far.example", 0.9)
+            },
+        ],
+        growths: None,
+        meta: &[],
+    };
+    let r = run_scenario(&sc);
+    let races_on_far = r["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "race" && e["on"] == 1)
+        .count();
+    assert_eq!(races_on_far, 1, "raced on far {races_on_far} times");
+    assert_eq!(r["failed"], serde_json::json!([]));
 }
 
 mod ram;

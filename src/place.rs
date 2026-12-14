@@ -232,7 +232,7 @@ pub struct Placer<'a> {
     pub events: Option<&'a RefCell<crate::record::Log>>,
     /// The executors each job was lost on this run, which it avoids while
     /// another can build it.
-    pub lost_on: &'a BTreeMap<NodeId, BTreeSet<ExecutorId>>,
+    pub failed_on: &'a BTreeMap<NodeId, BTreeSet<ExecutorId>>,
 }
 
 impl Placer<'_> {
@@ -442,7 +442,7 @@ impl Placer<'_> {
             })
             .map(|v| (v.id, self.terms(node, v, Nth::First)))
             .collect();
-        let all = match self.lost_on.get(&node) {
+        let all = match self.failed_on.get(&node) {
             Some(lost) if all.iter().any(|(id, _)| !lost.contains(id)) => all
                 .into_iter()
                 .filter(|(id, _)| !lost.contains(id))
@@ -719,7 +719,7 @@ mod tests {
             now: Duration::ZERO,
             log: false,
             events: None,
-            lost_on: &NOT_LOST,
+            failed_on: &NOT_LOST,
         }
     }
 
@@ -759,12 +759,12 @@ mod tests {
         };
         let subs = BTreeMap::new();
         let place_after = |lost: &[usize]| {
-            let lost_on = BTreeMap::from([(
+            let failed_on = BTreeMap::from([(
                 NodeId(0),
                 lost.iter().map(|&i| ExecutorId::from_ix(i)).collect(),
             )]);
             let p = Placer {
-                lost_on: &lost_on,
+                failed_on: &failed_on,
                 ..placer(
                     &plan,
                     &execs,
