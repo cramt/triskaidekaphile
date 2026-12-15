@@ -209,6 +209,19 @@ might win, without the margin: its time is free, and the race measures
 how the build fares there, which per-host history keeps. A run that fails or loses its
 connection while others go on is dropped, not failed.
 
+A long run of a build nothing has measured can mean either thing: a slow
+machine or a big build. The machine's sampler tells them apart. If its
+builds use at least a core apiece, it is computing, and the build is
+taken to be as big as its run so far says (shared with the other builds
+there), so a fresh run elsewhere is costed at that size and that
+machine's speed, not at the typical estimate. saturn's tri raced noctalia
+(595 s on saturn) and ichormoon-gauntlet (356 s) onto luna and Callisto,
+each costed at about 9 s while saturn's two builds used 14 cores. All four
+races lost after copying 100 MB. A machine whose builds sit idle, as with
+the disk-bound `gnused` above or `bench/straggler.nix`'s `sleep`s, still
+gets its builds raced. On the cold mixed3 set the simulator finishes every
+seed exactly as before, with 67 races where there were 80.
+
 Cancelling cuts the run's connection. The daemon at the other end notices
 its client gone (Nix's `MonitorFdHup`), and kills the build and its output
 lock with it. That is what makes the second run's output usable at home

@@ -929,30 +929,60 @@ impl<'a> Core<'a> {
         // gnused 2,073 s on luna, 67 s of it cpu, while Callisto
         // idled), and a job that started on a slow machine before a
         // fast one came free. Each candidate comes with how long its
-        // best run is expected to still need.
+        // best run is expected to still need, and the work (seconds at
+        // speed 1) its runs have shown it to be, if nothing measured it.
         let now = world.now();
-        let mut raceable: Vec<(NodeId, Duration)> = Vec::new();
+        let mut raceable: Vec<(NodeId, Duration, f64)> = Vec::new();
         if profiles.len() > 1 {
+            // Whether each machine's builds use a core apiece, as its
+            // sampler last read it: a long run there is then a big build,
+            // where one on a machine whose builds sit idle (set 2's gnused:
+            // 2,073 s, 67 s of it cpu) is the machine being slow, which a
+            // race rescues. Unwatched, nobody knows.
+            let computing: Vec<bool> = running
+                .iter()
+                .enumerate()
+                .map(|(i, here)| {
+                    world
+                        .readings(ExecutorId::from_ix(i))
+                        .and_then(|r| r.back().copied())
+                        .is_some_and(|r| r.build_cpu_milli as usize >= 1000 * here.len().max(1))
+                })
+                .collect();
             for (&node, runs) in live.iter() {
                 if !matches!(plan.node(node).class, Class::Build { .. }) {
                     continue;
                 }
-                let best = runs
-                    .iter()
-                    .filter_map(|l| {
-                        let r = sched.runs(node).iter().find(|r| r.on == l.on)?;
-                        let expected = r.est.duration.mul_f64(profiles[l.on.ix()].speed * l.crowd);
-                        Some(remaining(now.saturating_sub(l.started), expected, policy))
-                    })
-                    .min();
+                let (mut best, mut shown) = (None::<Duration>, 0.0f64);
+                for l in runs {
+                    let Some(r) = sched.runs(node).iter().find(|r| r.on == l.on) else {
+                        continue;
+                    };
+                    let slowdown = profiles[l.on.ix()].speed * l.crowd;
+                    let ran = now.saturating_sub(l.started);
+                    let left = remaining(ran, r.est.duration.mul_f64(slowdown), policy);
+                    best = Some(best.map_or(left, |b| b.min(left)));
+                    // A build nothing measured is estimated as typical, and a
+                    // fresh run of it elsewhere was costed at that while the
+                    // run it races was already known to be far longer: saturn's
+                    // tri raced noctalia (595 s there) and ichormoon-gauntlet
+                    // (356 s) onto luna and Callisto, each "here ~9s", and all
+                    // four lost after copying 100 MB, saturn's builds using
+                    // 14 cores. A long run of an unknown build on a machine
+                    // that is computing says the build is big.
+                    if computing[l.on.ix()] && crate::place::unmeasured_build(plan, node, &r.est) {
+                        let sharing = running[l.on.ix()].len().max(1) as f64;
+                        shown = shown.max((ran + left).as_secs_f64() / slowdown / sharing);
+                    }
+                }
                 if let Some(best) = best
                     && best > policy.straggler_min_over
                 {
-                    raceable.push((node, best));
+                    raceable.push((node, best, shown));
                 }
             }
             // the critical path first
-            raceable.sort_by_key(|&(n, _)| (std::cmp::Reverse(sched.rank(n)), n));
+            raceable.sort_by_key(|&(n, _, _)| (std::cmp::Reverse(sched.rank(n)), n));
         }
         let ends: Vec<Vec<Running>> = running
             .iter()
@@ -978,7 +1008,7 @@ impl<'a> Core<'a> {
             (0..plan.nodes.len())
                 .map(|i| NodeId(i as u32))
                 .filter(|&n| sched.state(n) == State::Ready)
-                .chain(raceable.iter().map(|&(n, _)| n))
+                .chain(raceable.iter().map(|&(n, _, _)| n))
                 .map(|n| (n, need_of(needs, plan, drvs, n)))
                 .collect()
         } else {
@@ -1063,7 +1093,7 @@ impl<'a> Core<'a> {
             }
         }
         let top = sched.top_rank();
-        for (node, mut best) in raceable {
+        for (node, mut best, shown) in raceable {
             let n = plan.node(node);
             let head = policy
                 .hedge
@@ -1089,7 +1119,12 @@ impl<'a> Core<'a> {
                                 .platform
                                 .can_build(&n.system, &n.features)
                     })
-                    .map(|v| (v, placer.terms(node, v, Nth::Second)))
+                    .map(|v| {
+                        let mut t = placer.terms(node, v, Nth::Second);
+                        let shown_here = shown * profiles[v.id.ix()].speed;
+                        t.run = t.run.max(Duration::from_secs_f64(shown_here));
+                        (v, t)
+                    })
                     .filter(|(v, t)| {
                         let margin = match hedge {
                             Some(h) => Some(h.margin),

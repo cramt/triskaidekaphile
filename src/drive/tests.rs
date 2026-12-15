@@ -227,7 +227,8 @@ impl World for Scripted<'_> {
                 .sum();
             VecDeque::from([Reading {
                 owner_cpu_milli: 500,
-                build_cpu_milli: (busy * 1000.0) as u32,
+                // a machine slower than it looks is one whose builds wait
+                build_cpu_milli: (busy / m.slow * 1000.0) as u32,
                 build_mem_mb: 16000,
                 nah: m
                     .nah
@@ -807,6 +808,42 @@ fn a_race_that_failed_on_a_machine_is_not_run_there_again() {
         .filter(|e| e["kind"] == "race" && e["on"] == 1)
         .count();
     assert_eq!(races_on_far, 1, "raced on far {races_on_far} times");
+    assert_eq!(r["failed"], serde_json::json!([]));
+}
+
+/// A build nothing measured that has run far past the typical estimate on
+/// a machine whose builds are computing is a big build: a fresh run of it
+/// on a slower machine is not raced as if it were typical. Saturn's tri
+/// raced noctalia and ichormoon-gauntlet onto luna and Callisto at "~9s"
+/// each when they took 595 s and 356 s on saturn, and every race lost.
+#[test]
+fn long_unmeasured_builds_on_a_busy_fast_machine_are_not_raced_onto_slower_ones() {
+    let sc = Scenario {
+        name: "big-unknown",
+        spec: &[
+            ("noctalia", K::Build, &[], 600.0, 6.0),
+            ("ichormoon", K::Build, &[], 350.0, 3.0),
+        ],
+        machines: vec![
+            Machine {
+                speed: 0.4,
+                watched: true,
+                ..MACHINE
+            },
+            Machine {
+                watched: true,
+                ..far("ssh-ng://luna.example", 0.6)
+            },
+            Machine {
+                watched: true,
+                ..far("ssh-ng://callisto.example", 0.95)
+            },
+        ],
+        growths: None,
+        meta: &[],
+    };
+    let r = run_scenario(&sc);
+    assert_eq!(r["races"], 0, "{}", r["events"]);
     assert_eq!(r["failed"], serde_json::json!([]));
 }
 
