@@ -144,7 +144,9 @@ DRV paths
   one less.
 - `stage.rs`: makes a job's `.drv` closure and inputs valid on its executor:
   the executor substitutes what it can, the rest is copied in one stream per
-  holder.
+  holder. A staging whose paths another is already copying into the same
+  store (outputs going home early while their reader stages at home) waits
+  for that copy instead of sending them again.
 - `executor.rs`: an executor is a `Profile` (what the machine is: host,
   capacity in cores, memory and disk operations from the store's backing
   device, physical cores, platform, probed speed, role, and the RAM build

@@ -22,6 +22,8 @@ use crate::worker::{self, PathInfo};
 /// What triskaidekaphile knows each store holds, and what it learnt about paths.
 pub struct Holdings {
     valid: Vec<BTreeSet<StorePath>>,
+    /// Paths a staging is copying into each store now.
+    copying: Vec<BTreeSet<StorePath>>,
     infos: BTreeMap<StorePath, PathInfo>,
 }
 
@@ -29,6 +31,7 @@ impl Holdings {
     pub fn new(executors: usize) -> Holdings {
         Holdings {
             valid: vec![BTreeSet::new(); executors],
+            copying: vec![BTreeSet::new(); executors],
             infos: BTreeMap::new(),
         }
     }
@@ -243,7 +246,32 @@ pub fn stage(
             hold.lock().expect("holdings").mark(on, got);
         }
     }
+    // Another staging may be copying these into `on` already: a build's
+    // outputs going home early (`World::copy_home`) while the build that
+    // reads them stages at home, or two races staging the same input. Both
+    // streams cross the same link, so each takes twice as long, and the
+    // daemon throws one away. Wait for theirs, then copy whatever they did
+    // not. Only a staging with nothing of its own to copy waits, so no two
+    // can wait on each other.
     let t = Instant::now();
+    loop {
+        let all_theirs = {
+            let h = hold.lock().expect("holdings");
+            to_copy.retain(|p, _| !h.holds(on, p));
+            !to_copy.is_empty() && to_copy.keys().all(|p| h.copying[on.ix()].contains(p))
+        };
+        if !all_theirs {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if to_copy.is_empty() {
+        stats.copy_took = t.elapsed();
+        dest.give_back(c);
+        stats.took = t0.elapsed();
+        return Ok(stats);
+    }
+    let _claim = Claim::new(hold, on, to_copy.keys());
 
     // one stream per run of paths from the same holder, in reference order
     let order = references_first(&to_copy);
@@ -270,6 +298,41 @@ pub fn stage(
     dest.give_back(c);
     stats.took = t0.elapsed();
     Ok(stats)
+}
+
+/// Paths this staging is copying into a store, released however it ends.
+struct Claim<'a> {
+    hold: &'a Mutex<Holdings>,
+    on: ExecutorId,
+    paths: Vec<StorePath>,
+}
+
+impl<'a> Claim<'a> {
+    /// Claims those of `paths` no other staging is copying into `on`.
+    fn new<'p>(
+        hold: &'a Mutex<Holdings>,
+        on: ExecutorId,
+        paths: impl IntoIterator<Item = &'p StorePath>,
+    ) -> Claim<'a> {
+        let mut h = hold.lock().expect("holdings");
+        let paths = paths
+            .into_iter()
+            .filter(|p| h.copying[on.ix()].insert((*p).clone()))
+            .cloned()
+            .collect();
+        Claim { hold, on, paths }
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        // a poisoned lock is a panic elsewhere; nobody is left to wait
+        if let Ok(mut h) = self.hold.lock() {
+            for p in &self.paths {
+                h.copying[self.on.ix()].remove(p);
+            }
+        }
+    }
 }
 
 /// A store that holds each of `paths`, and what it says about the path:
