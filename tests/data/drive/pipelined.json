@@ -915,7 +915,9 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 1,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": 80.0,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
@@ -937,6 +939,8 @@
       "stage_s": 0.0,
       "staged_paths": 1,
       "start_s": 0.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 0
     },
     {
@@ -944,11 +948,14 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 1,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": null,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
       "end_s": 24.0,
+      "error": "builder failed",
       "executor": "ssh-ng://third.example",
       "expected_s": 60.0,
       "io_mb": null,
@@ -966,6 +973,8 @@
       "stage_s": 0.0,
       "staged_paths": 1,
       "start_s": 0.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 1
     },
     {
@@ -973,7 +982,9 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 3,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": 10.0,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
@@ -995,6 +1006,8 @@
       "stage_s": 0.0,
       "staged_paths": 3,
       "start_s": 24.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 4
     },
     {
@@ -1002,7 +1015,9 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 3,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": 80.0,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
@@ -1024,6 +1039,8 @@
       "stage_s": 0.0,
       "staged_paths": 3,
       "start_s": 9.6,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 2
     },
     {
@@ -1031,7 +1048,9 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 3,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": null,
       "crowd_end": 1.0,
       "crowd_start": 1.3333333333333333,
@@ -1053,6 +1072,8 @@
       "stage_s": 0.0,
       "staged_paths": 3,
       "start_s": 32.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 5
     },
     {
@@ -1060,7 +1081,9 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 4,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": 80.0,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
@@ -1082,6 +1105,8 @@
       "stage_s": 0.0,
       "staged_paths": 4,
       "start_s": 24.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 3
     },
     {
@@ -1089,7 +1114,9 @@
       "charge_cpu_milli": 4444,
       "charge_mem_mb": 4550,
       "class": "build",
+      "copied": 7,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": 10.0,
       "crowd_end": 1.0,
       "crowd_start": 1.0,
@@ -1111,6 +1138,8 @@
       "stage_s": 0.0,
       "staged_paths": 7,
       "start_s": 48.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 6
     }
   ],

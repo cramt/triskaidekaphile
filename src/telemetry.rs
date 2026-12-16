@@ -276,6 +276,8 @@ fn job_attributes(j: &TraceEntry) -> Vec<Value> {
         kv("tk.expected_s", json!(j.expected_s)),
         kv("tk.stage_s", json!(j.stage_s)),
         kv("tk.staged_paths", json!(j.staged_paths)),
+        kv("tk.copy_s", json!(j.copy_s)),
+        kv("tk.substitute_s", json!(j.substitute_s)),
         kv("tk.charge_cpu_milli", json!(j.charge_cpu_milli)),
         kv("tk.raced", json!(j.raced)),
         kv("tk.cancelled", json!(j.cancelled)),
@@ -288,6 +290,9 @@ fn job_attributes(j: &TraceEntry) -> Vec<Value> {
         if let Some(v) = v {
             a.push(kv(k, json!(v)));
         }
+    }
+    if let Some(e) = &j.error {
+        a.push(kv("tk.error", json!(e)));
     }
     a
 }
@@ -514,6 +519,11 @@ mod tests {
             stage_s: 0.5,
             staged_paths: 3,
             copied_bytes: 0,
+            copied: 3,
+            copy_s: 0.5,
+            substituted: 0,
+            substitute_s: 0.0,
+            error: None,
             cpu_s: Some(4.0),
             peak_mem_mb: None,
             io_mb: None,

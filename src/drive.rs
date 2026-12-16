@@ -171,6 +171,14 @@ pub struct TraceEntry {
     pub stage_s: f64,
     pub staged_paths: usize,
     pub copied_bytes: u64,
+    /// Of `stage_s` and `staged_paths`: what was copied in through this
+    /// process, and what the executor substituted for itself. Without
+    /// these a slow staging could not be told apart: 92 s staging 107 MB
+    /// into Callisto in a deploy from saturn was one number.
+    pub copied: usize,
+    pub copy_s: f64,
+    pub substituted: usize,
+    pub substitute_s: f64,
     pub cpu_s: Option<f64>,
     pub peak_mem_mb: Option<f64>,
     pub io_mb: Option<f64>,
@@ -192,6 +200,9 @@ pub struct TraceEntry {
     pub raced: bool,
     /// Stopped because the job's other run finished first.
     pub cancelled: bool,
+    /// What a run that failed or was lost said, its first line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -435,6 +446,16 @@ fn trace_entry(
         stage_s: d.staged.took.as_secs_f64(),
         staged_paths: d.staged.copied + d.staged.substituted,
         copied_bytes: d.staged.copied_bytes,
+        copied: d.staged.copied,
+        copy_s: d.staged.copy_took.as_secs_f64(),
+        substituted: d.staged.substituted,
+        substitute_s: d.staged.substitute_took.as_secs_f64(),
+        error: match &d.result {
+            Err(JobError::Failed(m) | JobError::Lost(m)) => {
+                Some(m.lines().next().unwrap_or("").chars().take(300).collect())
+            }
+            _ => None,
+        },
         cpu_s: used.and_then(|u| u.cpu()).map(|c| c.as_secs_f64()),
         peak_mem_mb: used
             .and_then(|u| u.peak_mem())

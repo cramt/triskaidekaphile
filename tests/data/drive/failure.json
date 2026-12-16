@@ -271,11 +271,14 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 1,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": null,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
       "end_s": 6.0,
+      "error": "builder failed",
       "executor": "daemon",
       "expected_s": 60.0,
       "io_mb": null,
@@ -293,6 +296,8 @@
       "stage_s": 0.0,
       "staged_paths": 1,
       "start_s": 0.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 0
     },
     {
@@ -300,7 +305,9 @@
       "charge_cpu_milli": 8000,
       "charge_mem_mb": 8192,
       "class": "build",
+      "copied": 1,
       "copied_bytes": 0,
+      "copy_s": 0.0,
       "cpu_s": 60.0,
       "crowd_end": 1.3333333333333333,
       "crowd_start": 1.3333333333333333,
@@ -322,6 +329,8 @@
       "stage_s": 0.0,
       "staged_paths": 1,
       "start_s": 6.0,
+      "substitute_s": 0.0,
+      "substituted": 0,
       "ticket": 2
     }
   ],

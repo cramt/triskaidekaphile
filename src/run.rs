@@ -364,13 +364,19 @@ impl drive::World for RealWorld<'_, '_> {
                         }));
                     }
                 };
+                let t = std::time::Instant::now();
                 match stage::stage(sources, on, &need, &substitutable, holdings) {
                     Ok(st) => (
                         st,
                         build(exec, &opts, &req, &cancel, &mut published).map(Ran::Daemon),
                     ),
+                    // what it did is lost with the error, but not how long
+                    // it took to fail
                     Err(e) => (
-                        Staged::default(),
+                        Staged {
+                            took: t.elapsed(),
+                            ..Staged::default()
+                        },
                         Err(JobError::Lost(format!("staging inputs: {e}"))),
                     ),
                 }
