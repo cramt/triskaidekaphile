@@ -14,7 +14,7 @@
 //! hash when it unpacks. An unsigned narinfo (from a substituter marked
 //! `trusted=true`) is not prefetched: the daemon would refuse it from here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -553,8 +553,14 @@ pub fn daemon_substituters(agent: &ureq::Agent) -> Option<Vec<Substituter>> {
         .args(["config", "show", "substituters"])
         .output()
         .ok()?;
+    // `substituters` and `extra-substituters` are concatenated, so a cache
+    // both name is listed twice; Nix asks it once (getDefaultSubstituters
+    // skips a URL it has seen), and so must we, or every miss costs two
+    // requests to it. Here 17 URLs were 12 caches.
+    let mut seen = BTreeSet::new();
     let urls: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .split_whitespace()
+        .filter(|u| seen.insert(u.trim_end_matches('/')))
         .map(str::to_string)
         .collect();
     if !out.status.success() || urls.is_empty() {
