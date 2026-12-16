@@ -37,7 +37,7 @@
           "on": 1,
           "risk": 3.0,
           "run": 72.0,
-          "ship": 0.0052048,
+          "ship": 0.2052048,
           "slack": 0.0,
           "wait": 0.0
         }
@@ -65,7 +65,7 @@
           "on": 1,
           "risk": 3.0,
           "run": 72.0,
-          "ship": 0.0052048,
+          "ship": 0.2052048,
           "slack": 0.0,
           "wait": 0.0
         }
@@ -239,7 +239,7 @@
           "on": 1,
           "risk": 3.0,
           "run": 72.0,
-          "ship": 2.1175616,
+          "ship": 2.3175616,
           "slack": 0.0,
           "wait": 0.0
         }
@@ -267,7 +267,7 @@
           "on": 1,
           "risk": 3.0,
           "run": 72.0,
-          "ship": 0.0052048,
+          "ship": 0.2052048,
           "slack": 0.0,
           "wait": 0.0
         }
@@ -774,6 +774,16 @@
     },
     "links": {},
     "overruns": {},
+    "staging": {
+      "local": {
+        "runs": 4,
+        "seconds": 0.0
+      },
+      "ssh:far.example": {
+        "runs": 1,
+        "seconds": 0.0
+      }
+    },
     "version": 0
   },
   "jobs": [

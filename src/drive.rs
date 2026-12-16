@@ -1092,6 +1092,7 @@ impl<'a> Core<'a> {
             critical: sched.top_rank(),
             full_speed_per_core: policy.full_speed_per_core,
             unknown: policy.unknown,
+            staging_cost: policy.staging_cost,
             now,
             log: !quiet,
             events: Some(log),
@@ -1618,6 +1619,9 @@ impl<'a> Core<'a> {
         let wall = d.ended - d.started;
         let ok = d.result.is_ok();
         *finished += 1;
+        if d.staged.copied > 0 && d.staged.copied_bytes < 1 << 20 && d.staged.substituted == 0 {
+            history.record_staging(&exec.host, d.staged.took);
+        }
         if d.staged.copied_bytes > 0 {
             history.record_substitute(
                 &format!("copy:{}", exec.host),

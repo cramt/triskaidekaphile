@@ -278,6 +278,17 @@ pub struct History {
     /// published early is not here, and is taken to come at the end.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     published: BTreeMap<String, BTreeMap<String, Share>>,
+    /// Per host, what staging a job there costs before any bytes move
+    /// (`History::staging`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    staging: BTreeMap<String, Overhead>,
+}
+
+/// A cost in seconds that does not grow with what is moved.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Overhead {
+    pub runs: u32,
+    pub seconds: f64,
 }
 
 /// When in its run a build published an output, as a share of the run's
@@ -625,6 +636,28 @@ impl History {
         self.links.get(executor)
     }
 
+    /// What staging a job on `host` costs whatever it moves: a connection,
+    /// and the round trips that find what the host lacks and who holds it.
+    pub fn staging(&self, host: &str) -> Option<f64> {
+        self.staging.get(host).map(|o| o.seconds)
+    }
+
+    /// A staging on `host` that moved less than a MiB and substituted
+    /// nothing took `took`: what it costs before any bytes move.
+    pub fn record_staging(&mut self, host: &str, took: Duration) {
+        let s = took.as_secs_f64();
+        self.staging
+            .entry(host.to_string())
+            .and_modify(|o| {
+                o.runs += 1;
+                o.seconds = ewma(o.seconds, s);
+            })
+            .or_insert(Overhead {
+                runs: 1,
+                seconds: s,
+            });
+    }
+
     /// How many times its estimate a build on `host` may take: four in five
     /// of its builds finish within it.
     ///
@@ -887,6 +920,7 @@ mod v1 {
             overruns: old.overruns,
             ram_refused: Default::default(),
             published: Default::default(),
+            staging: Default::default(),
         };
         (h, report)
     }

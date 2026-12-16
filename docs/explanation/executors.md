@@ -293,11 +293,26 @@ For a ready job, each executor gets:
 ```
 wait    until it has room for the job's charge, from its running jobs'
         expected ends
-ship    per missing path: 0.5 ms locally, 5 ms over ssh (a round trip)
+ship    if anything is missing: what a staging there costs before any
+          bytes move, learned per host
+        + per missing path: 0.5 ms locally, 5 ms over ssh (a round trip)
         + bytes it must receive over the copy link
         + bytes it must substitute over its own link
 run     expected duration × the host's probed speed × crowding
 ```
+
+**A staging has a fixed cost.** It takes a connection, and round trips to
+find what the machine lacks, who holds it and what the caches have,
+whatever it then moves. Over the v2 records, stagings that moved under a
+MiB took a median 0.20 s into Callisto (214 of them, p90 1.09 s) and
+0.76 s into luna from saturn (32), against about 5 ms costed. A job of a
+second looked as cheap remote as at home: in a deploy from saturn with
+one build running at home, `cli-proxy-api-start` went to luna, staged for
+3.5 s and built for 0.1 s. Stagings that copy under a MiB and substitute
+nothing teach it per host (`History::staging`), from a prior of 0.2 s
+remote and 0.1 s for a store on the same machine. Replayed, the bench sets
+place their builds as before (medians within 0.3%): their builds run for
+minutes. Records made before it replay without it (`staging_cost=per_path`).
 
 **Crowding** is how much slower each build runs with what is charged there:
 1 up to one and a half charged cores per physical core (never more than

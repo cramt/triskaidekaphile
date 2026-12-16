@@ -104,6 +104,16 @@ pub enum Unknown {
     Big(Cores),
 }
 
+/// What staging a job on a machine is costed at (`place::Placer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StagingCost {
+    /// A round trip per path copied, and the bytes over the link.
+    PerPath,
+    /// That, and what a staging there costs before any bytes move, learned
+    /// per host (`History::staging`, `place::staging_prior`).
+    Learned,
+}
+
 /// Every decision constant a run reads from here.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Policy {
@@ -184,6 +194,13 @@ pub struct Policy {
     /// size alone moves mixed by about 1% and is wide's gain; the hedge
     /// limit alone is most of mixed's (-15.9%, -8.3%) and costs two1 13%.
     pub unknown: Unknown,
+    /// A staging costs a connection and the round trips that find what a
+    /// machine lacks and who holds it, whatever it moves: over the v2
+    /// records, a median 0.20 s into Callisto and 0.76 s into luna from
+    /// saturn for stagings of under a MiB, where a path's round trip
+    /// costed them at 5 ms. A job of a second looked as cheap remote as at
+    /// home.
+    pub staging_cost: StagingCost,
 }
 
 impl Default for Policy {
@@ -201,6 +218,7 @@ impl Default for Policy {
             max_attempts: 3,
             head_order: HeadOrder::SoonestEnd,
             unknown: Unknown::Big(Cores(4.0)),
+            staging_cost: StagingCost::Learned,
         }
     }
 }
@@ -218,10 +236,11 @@ pub enum Knob {
     MaxAttempts,
     HeadOrder,
     UnknownBuilds,
+    StagingCost,
 }
 
 impl Knob {
-    pub const ALL: [Knob; 10] = [
+    pub const ALL: [Knob; 11] = [
         Knob::StragglerFactor,
         Knob::StragglerMinOver,
         Knob::RaceMargin,
@@ -232,6 +251,7 @@ impl Knob {
         Knob::MaxAttempts,
         Knob::HeadOrder,
         Knob::UnknownBuilds,
+        Knob::StagingCost,
     ];
 
     pub fn name(self) -> &'static str {
@@ -246,6 +266,7 @@ impl Knob {
             Knob::MaxAttempts => "max_attempts",
             Knob::HeadOrder => "head_order",
             Knob::UnknownBuilds => "unknown_builds",
+            Knob::StagingCost => "staging_cost",
         }
     }
 }
@@ -355,6 +376,13 @@ impl Policy {
                         ),
                     }
             }
+            Knob::StagingCost => {
+                self.staging_cost = match v {
+                    "per_path" => StagingCost::PerPath,
+                    "learned" => StagingCost::Learned,
+                    v => return Err(err(format!("{v} is not per_path or learned"))),
+                }
+            }
         }
         Ok(())
     }
@@ -398,6 +426,10 @@ impl Policy {
                 Unknown::Charge => "charge".into(),
                 Unknown::Big(c) => c.get().to_string(),
             },
+            Knob::StagingCost => match self.staging_cost {
+                StagingCost::PerPath => "per_path".into(),
+                StagingCost::Learned => "learned".into(),
+            },
         };
         format!("{k}={v}")
     }
@@ -420,6 +452,7 @@ impl Policy {
     ) -> Result<Policy, String> {
         let mut p = Policy {
             unknown: Unknown::Charge,
+            staging_cost: StagingCost::PerPath,
             ..Policy::default()
         };
         for s in settings {
@@ -435,6 +468,7 @@ impl Policy {
         let mut p = Policy {
             head_order: HeadOrder::Rank,
             unknown: Unknown::Charge,
+            staging_cost: StagingCost::PerPath,
             ..Policy::default()
         };
         if policy != "today's" {
@@ -491,6 +525,9 @@ impl Policy {
         }
         if self.unknown != d.unknown {
             out.push(self.setting(Knob::UnknownBuilds));
+        }
+        if self.staging_cost != d.staging_cost {
+            out.push(self.setting(Knob::StagingCost));
         }
         if out.is_empty() {
             "today's".into()

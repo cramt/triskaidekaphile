@@ -24,7 +24,7 @@ use crate::cost::{Estimate, Resources, Source};
 use crate::executor::Profile;
 use crate::history::History;
 use crate::plan::{Class, NodeId, Plan};
-use crate::policy::{Factor, Unknown};
+use crate::policy::{Factor, StagingCost, Unknown};
 use crate::sched::{CRITICAL_SHARE, ExecutorId, ExecutorView, Health, Placement};
 use crate::stage::Holdings;
 use crate::store::path::StorePath;
@@ -38,6 +38,18 @@ pub fn per_path(e: &Profile) -> Duration {
     } else {
         Duration::from_millis(5)
     }
+}
+
+/// What staging a job on `e` costs before any bytes move, when no staging
+/// there was measured. Over the v2 records, stagings that moved under a
+/// MiB took a median 0.20 s into Callisto (214 of them, p90 1.09 s) and
+/// 0.76 s into luna from saturn (32), and 0.10 s into a store on the same
+/// machine, where the model had about 5 ms: a path's round trip. With
+/// that, a 0.3 s job looked as cheap on a remote machine as at home, and
+/// saturn's deploys sent trivial jobs to luna and Callisto that spent
+/// longer staging than building.
+pub fn staging_prior(e: &Profile) -> f64 {
+    if e.host == "local" { 0.1 } else { 0.2 }
 }
 
 /// Bytes per second into `e` when nothing is measured: loopback for this
@@ -226,6 +238,8 @@ pub struct Placer<'a> {
     pub full_speed_per_core: Factor,
     /// `Policy::unknown`.
     pub unknown: Unknown,
+    /// `Policy::staging_cost`.
+    pub staging_cost: StagingCost,
     pub now: Duration,
     pub log: bool,
     /// Where each placement that runs is logged, with its terms.
@@ -303,8 +317,18 @@ impl Placer<'_> {
                 .history
                 .link(&e.host)
                 .map_or(crate::cost::prior::LINK_BYTES_PER_S, |l| l.bytes_per_s);
+            let fixed =
+                if self.staging_cost == StagingCost::Learned && (copies > 0 || sub_bytes > 0) {
+                    self.history
+                        .staging(&e.host)
+                        .unwrap_or_else(|| staging_prior(e))
+                } else {
+                    0.0
+                };
             per_path(e) * copies
-                + Duration::from_secs_f64(copy_bytes as f64 / copy_bps + sub_bytes as f64 / sub_bps)
+                + Duration::from_secs_f64(
+                    fixed + copy_bytes as f64 / copy_bps + sub_bytes as f64 / sub_bps,
+                )
         };
         let speed = e.speed;
         // once it can start: with what runs there then, or now
@@ -716,6 +740,7 @@ mod tests {
             critical: Duration::ZERO,
             full_speed_per_core: Policy::default().full_speed_per_core,
             unknown: Policy::default().unknown,
+            staging_cost: Policy::default().staging_cost,
             now: Duration::ZERO,
             log: false,
             events: None,

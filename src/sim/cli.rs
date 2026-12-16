@@ -39,7 +39,8 @@ the model's own assumption.
 race_margin, idle_race_margin, hedge_share, hedge_margin,
 full_speed_per_core, max_attempts, head_order (rank or soonest_end),
 unknown_builds (charge, or the cores a build nothing has measured is taken
-to use); the margins and hedge_share take off.
+to use), staging_cost (per_path or learned); the margins and hedge_share
+take off.
 The decisions' own lines go to stderr only with -v.";
 
 /// The decisions print as a real run does; a replay of hundreds of runs
