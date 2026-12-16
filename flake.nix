@@ -55,7 +55,7 @@
           doCheck = true;
           meta = {
             description = "A Nix build scheduler: places each derivation on the machine that will finish it first";
-            homepage = "https://github.com/solemn-simulacrum/triskaidekaphile";
+            homepage = "https://github.com/cramt/triskaidekaphile";
             mainProgram = "triskaidekaphile";
             platforms = pkgs.lib.platforms.linux;
           };

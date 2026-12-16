@@ -407,7 +407,7 @@ The flake has a package, an overlay and a module:
 
 ```nix
 {
-  inputs.triskaidekaphile.url = "github:solemn-simulacrum/triskaidekaphile";
+  inputs.triskaidekaphile.url = "github:cramt/triskaidekaphile";
   # in a nixosSystem's modules:
   #   triskaidekaphile.nixosModules.default
 }
