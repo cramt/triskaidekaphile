@@ -802,73 +802,73 @@
         "cpu": {
           "runs": 1,
           "total": 10.0,
-          "wall_s": 30.0
+          "wall_s": 29.67032967
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 30.0
+        "wall_s": 29.67032967
       },
       "fetch:x86_64-linux:critical:shape:0000000000000000": {
         "cpu": {
           "runs": 1,
           "total": 10.0,
-          "wall_s": 30.0
+          "wall_s": 29.67032967
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 30.0
+        "wall_s": 29.67032967
       },
       "fetch:x86_64-linux:critical:shape:0000000000000000@local": {
         "cpu": {
           "runs": 1,
           "total": 6.0,
-          "wall_s": 18.0
+          "wall_s": 17.802197802
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 18.0
+        "wall_s": 17.802197802
       },
       "fetch:x86_64-linux:critical@local": {
         "cpu": {
           "runs": 1,
           "total": 6.0,
-          "wall_s": 18.0
+          "wall_s": 17.802197802
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 18.0
+        "wall_s": 17.802197802
       },
       "fetch:x86_64-linux:shape:0000000000000000": {
         "cpu": {
           "runs": 1,
           "total": 10.0,
-          "wall_s": 30.0
+          "wall_s": 29.67032967
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 30.0
+        "wall_s": 29.67032967
       },
       "fetch:x86_64-linux:shape:0000000000000001": {
         "cpu": {
           "runs": 1,
           "total": 3.333333333,
-          "wall_s": 10.0
+          "wall_s": 9.677419355
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 10.0
+        "wall_s": 9.677419355
       },
       "fetch:x86_64-linux:shape:0000000000000003": {
         "cpu": {
@@ -886,49 +886,49 @@
         "cpu": {
           "runs": 1,
           "total": 3.333333333,
-          "wall_s": 10.0
+          "wall_s": 9.677419355
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 10.0
+        "wall_s": 9.677419355
       },
       "fetch:x86_64-linux:toolchain:shape:0000000000000001": {
         "cpu": {
           "runs": 1,
           "total": 3.333333333,
-          "wall_s": 10.0
+          "wall_s": 9.677419355
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 10.0
+        "wall_s": 9.677419355
       },
       "fetch:x86_64-linux:toolchain:shape:0000000000000001@local": {
         "cpu": {
           "runs": 1,
           "total": 2.0,
-          "wall_s": 6.0
+          "wall_s": 5.806451613
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 6.0
+        "wall_s": 5.806451613
       },
       "fetch:x86_64-linux:toolchain@local": {
         "cpu": {
           "runs": 1,
           "total": 2.0,
-          "wall_s": 6.0
+          "wall_s": 5.806451613
         },
         "io_mb": null,
         "io_ops": null,
         "peak_mem_mb": null,
         "runs": 1,
-        "wall_s": 6.0
+        "wall_s": 5.806451613
       }
     },
     "links": {},

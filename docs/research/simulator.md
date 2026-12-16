@@ -59,7 +59,7 @@ The probed speed differs between runs of the same set, so it is an input
 and not a constant. Across one set luna read 0.54, 0.60 and 0.64, and
 Callisto 0.68 to 0.95 across the sets of 10-11 December. History can't be
 recovered by replaying the `record_*` calls either: they need each job's
-start and end crowding (`Live::crowd`, `run.rs:318`) and the speed, and the
+crowding over its life (`drive::CrowdClock`) and the speed, and the
 trace has neither.
 
 ### The DAG of an existing bench set can be recovered

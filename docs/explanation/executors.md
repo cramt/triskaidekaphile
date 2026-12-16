@@ -316,6 +316,15 @@ and worse on Callisto. On builds of 120 s or more physical cores fitted
 worst. A 4-core, 8-thread machine therefore takes mixed-1's cockatrice
 (3.92) and rhystic-tracker (1.96) together uncrowded.
 
+History learns a build's time uncrowded: its wall time over the crowding
+its machine had across its life, weighted by time (`drive::CrowdClock`).
+Until 2026-12-16 that was the mean of the crowding at its start and its
+end, which took rhystic-tracker's 1,342 s on luna (1,073 s at 1.83 beside
+cockatrice, 269 s alone) as 945 s where it takes 820-876 alone; weighted,
+808 s. Over the 37 crowded builds of the v2 records with an uncrowded run
+of the same package on the same host, the median error of the learned
+time went from 27% to 22%.
+
 **Short of cpu, a build starts anyway.** Cpu is shared by time, so a
 build whose charge does not fit, with at least a core free and memory,
 network and disk fitting, starts now, charged what is free and costed at

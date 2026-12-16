@@ -847,4 +847,58 @@ fn long_unmeasured_builds_on_a_busy_fast_machine_are_not_raced_onto_slower_ones(
     assert_eq!(r["failed"], serde_json::json!([]));
 }
 
+/// Runs that shared a machine alike are learned alike. Here every `short`
+/// build runs 20 s at a crowding of 4/3, two alone at its whole-machine
+/// prior, then six together at a learned charge, all six ending at 160 s.
+/// Taking crowding at a run's end, the six read 4/3, then less as each
+/// one ended and freed its charge, down to 1 for the last three, and the
+/// same 20 s was learned as anything from 15 to 20. Over its life
+/// (`CrowdClock`) each was at 4/3 throughout: 15 s each.
+#[test]
+fn runs_that_shared_a_machine_alike_are_learned_alike() {
+    let sc = Scenario {
+        name: "end-together",
+        spec: &[
+            ("long", K::Build, &[], 100.0, 1.0),
+            ("short-0", K::Build, &[], 20.0, 1.0),
+            ("short-1", K::Build, &[], 20.0, 1.0),
+            ("short-2", K::Build, &[], 20.0, 1.0),
+            ("short-3", K::Build, &[], 20.0, 1.0),
+            ("short-4", K::Build, &[], 20.0, 1.0),
+            ("short-5", K::Build, &[], 20.0, 1.0),
+            ("short-6", K::Build, &[], 20.0, 1.0),
+            ("short-7", K::Build, &[], 20.0, 1.0),
+        ],
+        machines: vec![MACHINE],
+        growths: None,
+        meta: &[],
+    };
+    let r = run_scenario(&sc);
+    let jobs = r["jobs"].as_array().unwrap();
+    let together: Vec<_> = jobs
+        .iter()
+        .filter(|j| j["start_s"] == 140.0 && j["end_s"] == 160.0)
+        .collect();
+    assert_eq!(
+        together.len(),
+        6,
+        "{}",
+        serde_json::to_string(jobs).unwrap()
+    );
+    assert!(
+        together.iter().any(|j| j["crowd_end"] == 1.0),
+        "the scenario no longer frees charges between runs that end together"
+    );
+    let learned = |key: &str| r["history"]["jobs"][key]["wall_s"].as_f64().unwrap();
+    for k in r["history"]["jobs"].as_object().unwrap().keys() {
+        if k.contains("short") {
+            assert!(
+                (learned(k) - 15.0).abs() < 0.01,
+                "{k}: learned {}, not 20 s at a crowding of 4/3",
+                learned(k)
+            );
+        }
+    }
+}
+
 mod ram;

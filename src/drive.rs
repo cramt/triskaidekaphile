@@ -458,12 +458,53 @@ fn trace_entry(
 }
 
 /// One run in flight, as the driver tracks it.
+/// The crowding (`place::crowding`) a machine has had, summed over time,
+/// so that a run's mean crowding is the difference across its life over
+/// its wall time. History learns a build's time as if it had had its
+/// charge: a build that spent 1,073 s at 1.83 beside another long build
+/// and then 269 s alone (rhystic-tracker on luna, `mixed-cold1` r2) is
+/// 808 s by the time-weighted mean, near the 820-876 s it took alone, and
+/// was 945 s by the mean of its start and end, which history kept.
+/// Over the 37 crowded builds of the v2 records with an uncrowded run of
+/// the same package on the same host, the median error of the learned
+/// time falls from 27% to 22% (log ratio 0.274 to 0.217).
+#[derive(Debug, Clone, Copy)]
+struct CrowdClock {
+    /// Crowding times seconds, up to `at`.
+    seconds: f64,
+    at: Duration,
+}
+
+/// Brings every machine's clock up to `now` at the crowding its charges
+/// have had since the last call. Called on entry to each of `Core`'s
+/// steps, before they change what runs, so each stretch is summed at the
+/// crowding it really had.
+fn advance_crowding(
+    clocks: &mut [CrowdClock],
+    sched: &Scheduler,
+    profiles: &[Profile],
+    policy: &Policy,
+    now: Duration,
+) {
+    for (i, c) in clocks.iter_mut().enumerate() {
+        let crowd = crate::place::crowding(
+            &profiles[i],
+            sched.executors()[i].used.cpu_milli,
+            policy.full_speed_per_core,
+        );
+        c.seconds += now.saturating_sub(c.at).as_secs_f64() * crowd;
+        c.at = c.at.max(now);
+    }
+}
+
 struct Live {
     ticket: u64,
     on: ExecutorId,
     started: Duration,
     /// `place::crowding` on its machine when it started.
     crowd: f64,
+    /// Its machine's `CrowdClock` when it started.
+    crowd_mark: f64,
     scratch: Scratch,
     /// What it published before it ended, and when: what history learns
     /// of when the build has each output, if this run wins.
@@ -590,6 +631,7 @@ pub struct Core<'a> {
     /// charge, and the cpu it is taken to crowd with (`Placer::crowds`).
     running: Vec<BTreeMap<NodeId, (Duration, Resources, u32)>>,
     live: BTreeMap<NodeId, Vec<Live>>,
+    crowd_clock: Vec<CrowdClock>,
     next_ticket: u64,
     log: RefCell<Log>,
 }
@@ -688,9 +730,26 @@ impl<'a> Core<'a> {
             failed_on: BTreeMap::new(),
             running,
             live,
+            crowd_clock: vec![
+                CrowdClock {
+                    seconds: 0.0,
+                    at: world.now(),
+                };
+                profiles.len()
+            ],
             next_ticket,
             log,
         }
+    }
+
+    fn advance_crowding(&mut self, now: Duration) {
+        advance_crowding(
+            &mut self.crowd_clock,
+            &self.sched,
+            self.profiles,
+            &self.policy,
+            now,
+        );
     }
 
     /// The plan is done, and no more of it is coming.
@@ -701,6 +760,7 @@ impl<'a> Core<'a> {
     /// One pass: growths, joins, capacity, withdrawals, admission, races;
     /// every launch and cancel is handed to `world`.
     pub fn round(&mut self, world: &mut dyn World) {
+        self.advance_crowding(world.now());
         let Core {
             plan,
             drvs,
@@ -724,6 +784,7 @@ impl<'a> Core<'a> {
             failed_on,
             running,
             live,
+            crowd_clock,
             next_ticket,
             log,
             ..
@@ -1287,6 +1348,7 @@ impl<'a> Core<'a> {
                 on,
                 started: world.now(),
                 crowd,
+                crowd_mark: crowd_clock[on.ix()].seconds,
                 scratch,
                 published: Vec::new(),
             });
@@ -1333,6 +1395,7 @@ impl<'a> Core<'a> {
     /// A run ended: drop it, take its win, requeue or fail the job; learn
     /// from it; re-rank.
     pub fn finish(&mut self, mut d: Done, world: &mut dyn World) {
+        self.advance_crowding(world.now());
         let Core {
             plan,
             drvs,
@@ -1353,6 +1416,7 @@ impl<'a> Core<'a> {
             failed_on,
             running,
             live,
+            crowd_clock,
             log,
             needs,
             ..
@@ -1401,8 +1465,17 @@ impl<'a> Core<'a> {
         };
         let runs = live.get_mut(&d.node).expect("live");
         let Live {
-            scratch, published, ..
+            scratch,
+            published,
+            crowd_mark,
+            ..
         } = runs.remove(i);
+        // the clock is at now, and the run ended a little before; nothing
+        // started or ended there in between, so that stretch was at the
+        // crowding it has now
+        let clock = crowd_clock[d.on.ix()];
+        let at_end = clock.seconds - clock.at.saturating_sub(d.ended).as_secs_f64() * crowd_end;
+        let lived = d.ended.saturating_sub(d.started).as_secs_f64();
         running[d.on.ix()].remove(&d.node);
         // Failed in RAM: most likely its scratch outgrew what it was given
         // there, and the build is not at fault. On this host it builds on
@@ -1555,8 +1628,12 @@ impl<'a> Core<'a> {
         match &d.result {
             Ok(used) => {
                 // as if it had had its charge: the machine's crowding
-                // over its life, taken as the mean of start and end
-                let crowd = (d.crowd + crowd_end) / 2.0;
+                // over its life (`CrowdClock`)
+                let crowd = if lived >= 1.0 {
+                    ((at_end - crowd_mark) / lived).max(1.0)
+                } else {
+                    (d.crowd + crowd_end) / 2.0
+                };
                 let built = wall.saturating_sub(d.staged.took).div_f64(crowd);
                 match (&n.class, job_kind(&n.class)) {
                     (Class::Prefetch { .. }, _) => {
