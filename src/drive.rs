@@ -577,6 +577,42 @@ fn need_of(
         .clone()
 }
 
+/// What the nodes `nodes` read, together: the union of their `need_of`,
+/// in one walk of the `.drv` graph. A plan's `.drv` closures overlap
+/// almost wholly, and building each node's set to merge them made saturn's
+/// deploy (302 builds) clone 804,196 paths for a union of 24,805, about a
+/// second between the evaluation's end and the first job. The per-node
+/// sets are made when a node is placed.
+fn needs_of_all(
+    plan: &Plan,
+    drvs: &BTreeMap<DrvPath, Derivation>,
+    nodes: impl IntoIterator<Item = NodeId>,
+) -> BTreeSet<StorePath> {
+    let mut out = BTreeSet::new();
+    let mut todo: Vec<&DrvPath> = Vec::new();
+    for n in nodes {
+        if let Some(d) = plan.node(n).class.drv() {
+            for (input, outs) in &drvs[d].input_drvs {
+                out.extend(
+                    outs.iter()
+                        .filter_map(|o| drvs[input].outputs.path(o).cloned()),
+                );
+            }
+            todo.push(d);
+        }
+    }
+    // `stage::drv_closure` of each, with one visited set
+    while let Some(d) = todo.pop() {
+        if !out.insert(d.path().clone()) {
+            continue;
+        }
+        let drv = &drvs[d];
+        out.extend(drv.input_srcs.iter().cloned());
+        todo.extend(drv.input_drvs.keys());
+    }
+    out
+}
+
 /// The paths of the plan's substitutes from node `from` on, with their
 /// download sizes.
 fn substitutes(plan: &Plan, from: usize) -> impl Iterator<Item = (StorePath, u64)> + '_ {
@@ -668,18 +704,11 @@ impl<'a> Core<'a> {
         }
         let sub_bytes: BTreeMap<StorePath, u64> = substitutes(plan, 0).collect();
         let substitutable: Arc<BTreeSet<StorePath>> = Arc::new(sub_bytes.keys().cloned().collect());
-        let mut needs: BTreeMap<NodeId, Arc<BTreeSet<StorePath>>> = BTreeMap::new();
+        let needs: BTreeMap<NodeId, Arc<BTreeSet<StorePath>>> = BTreeMap::new();
         let links: Vec<crate::cost::Seat> = profiles.iter().map(Profile::seat).collect();
 
         if profiles.len() > 1 {
-            let all: BTreeSet<StorePath> = (0..plan.nodes.len())
-                .flat_map(|i| {
-                    need_of(&mut needs, plan, drvs, NodeId(i as u32))
-                        .iter()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                })
-                .collect();
+            let all = needs_of_all(plan, drvs, (0..plan.nodes.len() as u32).map(NodeId));
             world.survey(&up(&sched), all);
         }
 
@@ -850,14 +879,11 @@ impl<'a> Core<'a> {
                     sub_bytes.extend(new);
                 }
                 if profiles.len() > 1 {
-                    let paths: BTreeSet<StorePath> = (from..plan.nodes.len())
-                        .flat_map(|i| {
-                            need_of(needs, plan, drvs, NodeId(i as u32))
-                                .iter()
-                                .cloned()
-                                .collect::<Vec<_>>()
-                        })
-                        .collect();
+                    let paths = needs_of_all(
+                        plan,
+                        drvs,
+                        (from as u32..plan.nodes.len() as u32).map(NodeId),
+                    );
                     world.survey(&up(sched), paths);
                 }
             }
@@ -896,14 +922,7 @@ impl<'a> Core<'a> {
                     came_back: answer.came_back,
                 },
             );
-            let all: BTreeSet<StorePath> = (0..plan.nodes.len())
-                .flat_map(|n| {
-                    need_of(needs, plan, drvs, NodeId(n as u32))
-                        .iter()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                })
-                .collect();
+            let all = needs_of_all(plan, drvs, (0..plan.nodes.len() as u32).map(NodeId));
             world.survey(&[id], all);
             // one only slow to answer the opening handshake never
             // went anywhere

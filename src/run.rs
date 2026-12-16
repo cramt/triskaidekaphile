@@ -478,35 +478,47 @@ fn survey(
     if all.is_empty() {
         return;
     }
-    let infos = local.checkout().and_then(|mut c| {
-        let v = c.query_path_infos(&all);
-        local.give_back(c);
-        v
-    });
-    match infos {
-        Ok(v) => {
-            let mut h = holdings.lock().expect("holdings");
-            for (p, info) in all.iter().zip(v) {
-                if let Some(info) = info {
-                    h.learn(p.clone(), info);
+    // Each store is asked on a thread of its own: the local daemon's path
+    // infos and every machine's valid paths, about the same ~25,000 paths
+    // on a deploy, had each waited for the one before, between the
+    // evaluation's end and the first job.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let infos = local.checkout().and_then(|mut c| {
+                let v = c.query_path_infos(&all);
+                local.give_back(c);
+                v
+            });
+            match infos {
+                Ok(v) => {
+                    let mut h = holdings.lock().expect("holdings");
+                    for (p, info) in all.iter().zip(v) {
+                        if let Some(info) = info {
+                            h.learn(p.clone(), info);
+                        }
+                    }
+                }
+                Err(err) => {
+                    eprintln!("triskaidekaphile: asking the local daemon for path sizes: {err}")
                 }
             }
-        }
-        Err(err) => eprintln!("triskaidekaphile: asking the local daemon for path sizes: {err}"),
-    }
-    for &id in which {
-        let e = &executors[id.ix()];
-        let valid = e.checkout().and_then(|mut c| {
-            let v = c.query_valid_paths(&all, false);
-            e.give_back(c);
-            v
         });
-        match valid {
-            Ok(v) => holdings.lock().expect("holdings").mark(id, v),
-            Err(err) => eprintln!(
-                "triskaidekaphile: asking {} what it holds: {err}",
-                e.profile.name
-            ),
+        for &id in which {
+            let (e, all) = (&executors[id.ix()], &all);
+            s.spawn(move || {
+                let valid = e.checkout().and_then(|mut c| {
+                    let v = c.query_valid_paths(all, false);
+                    e.give_back(c);
+                    v
+                });
+                match valid {
+                    Ok(v) => holdings.lock().expect("holdings").mark(id, v),
+                    Err(err) => eprintln!(
+                        "triskaidekaphile: asking {} what it holds: {err}",
+                        e.profile.name
+                    ),
+                }
+            });
         }
-    }
+    });
 }
