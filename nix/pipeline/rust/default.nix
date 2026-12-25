@@ -50,10 +50,16 @@ let
   crateBin = builtins.filter (b: !(b ? name && b.name == ",")) (crate.crateBin or [ ]);
   bins = builtins.filter (b: lib.all (f: builtins.elem f crateFeatures) (b.requiredFeatures or [ ])) crateBin;
 
+  libOnly = !procMacro && bins == [ ] && lib.all (t: t == "lib" || t == "rlib") crateType;
   kind =
     if procMacro then
       "procMacro"
-    else if bins == [ ] && lib.all (t: t == "lib" || t == "rlib") crateType then
+    # `pipelined = false`: nothing compiles against this library's metadata
+    # (everything that uses it links: binaries, proc-macros, build scripts),
+    # so an rmeta stage would only delay the rlib, by a second analysis on
+    # the shim. It's one stage then, but still compiles against its own
+    # dependencies' metadata (see `view`).
+    else if (crate.pipelined or true) && libOnly then
       "pipelined"
     else
       "linked";
@@ -117,7 +123,7 @@ let
 
   # What this crate's own library compiles against: the dependencies'
   # metadata when it only compiles, their libraries when it links.
-  view = if kind == "pipelined" then "compileFile" else "linkFile";
+  view = if libOnly then "compileFile" else "linkFile";
 
   edition = crate.edition or null;
   codegenUnits = crate.codegenUnits or defaultCodegenUnits;
@@ -385,6 +391,7 @@ let
     "type"
     "workspace_member"
     "sha256"
+    "pipelined"
   ];
   unsupported = builtins.filter (a: crate ? ${a} && crate.${a} != false && crate.${a} != [ ] && crate.${a} != { }) [
     "buildTests"
