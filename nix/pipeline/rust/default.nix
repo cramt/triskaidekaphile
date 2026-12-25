@@ -73,7 +73,12 @@ let
 
   mkRustcFeatureArgs = lib.concatMapStringsSep " " (f: ''--cfg feature=\"${f}\"'');
 
-  # upstream's symbol-hash seed, so -C metadata is what upstream would pick
+  # upstream's symbol-hash seed, so -C metadata is what upstream would pick,
+  # plus the compile options when a crate sets them. Two builds of one crate
+  # with the same features but different options (cargo builds a proc-macro's
+  # dependencies at opt-level 0 and the same crate for the target at 3) must
+  # not share a file name: one would shadow the other in target/deps, and
+  # rustc rejects the wrong one on its hash. Cargo hashes the profile in too.
   metadata = lib.substring 0 10 (
     builtins.hashString "sha256" (
       crateName
@@ -85,6 +90,9 @@ let
       + lib.concatMapStrings (d: (info d).metadata) (dependencies ++ buildDependencies)
       + "___"
       + stdenv.hostPlatform.rust.rustcTarget
+      + lib.optionalString (crate ? extraRustcOpts || crate ? codegenUnits) (
+        "___" + builtins.toJSON [ release codegenUnits (crate.extraRustcOpts or [ ]) ]
+      )
     )
   );
 
@@ -181,7 +189,9 @@ let
     export CARGO_CFG_TARGET_OS=${stdenv.hostPlatform.rust.platform.os}
     export CARGO_CFG_TARGET_FAMILY="unix"
     export CARGO_CFG_UNIX=1
-    export CARGO_CFG_TARGET_ENV=${stdenv.hostPlatform.rust.platform.env}
+    # nixpkgs before mid-2026 has no rust.platform.env, and its buildRustCrate
+    # hardcoded gnu there
+    export CARGO_CFG_TARGET_ENV=${stdenv.hostPlatform.rust.platform.env or "gnu"}
     export CARGO_CFG_TARGET_ENDIAN=${
       if stdenv.hostPlatform.parsed.cpu.significantByte.name == "littleEndian" then "little" else "big"
     }
