@@ -216,7 +216,19 @@ the field. The final `nix.build.result` still lists every output.
   setup.sh alone (about 14.5k bash statements over 22 inputs, mostly
   stdenv's default hooks), against 0.06 s of rustc. A bare derivation running
   the same rustc takes 0.09 s from start to stop. The checks compare the
-  lean `.rmeta` and `.rlib` with stdenv's byte for byte.
+  lean `.rmeta` and `.rlib` with stdenv's byte for byte. On this repo
+  through chief-artificer's cargo backend (`bench/run.sh`, plain `nix build`
+  on Callisto itself, 8 jobs × 8 cores, 3 interleaved rounds), 328 of the
+  shim's 399 Rust derivations are lean:
+
+  | | cold, wall s (mean of 3) | spread | CPU s |
+  |---|---|---|---|
+  | cargo (`buildRustPackage`) | 225.0 | 224.2–226.3 | 1,433 |
+  | shim | 315.9 | 311.4–321.6 | 2,042 |
+  | shim, lean | 294.1 | 291.4–295.8 | 1,901 |
+
+  That's 22 s and 141 CPU-seconds less (7%). The rebuild after an edit
+  stays at 79.6 s: only the root rebuilds, and it has a build.rs.
 - `libFrom` (2026-12-26): a crate's binaries as their own unit. With
   `libFrom = <the crate's library unit>` (also in `dependencies`), the fork
   compiles no library and runs no build script. It takes the library unit's
