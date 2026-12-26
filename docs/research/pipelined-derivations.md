@@ -238,6 +238,27 @@ the field. The final `nix.build.result` still lists every output.
   cfgs, rustc-env, link arguments and OUT_DIR as a build of both at once.
   The library compiles as soon as its dependencies' metadata is there, not
   at the end of the build behind every rlib.
+- Build scripts as units of their own: tried and not kept (2026-12-26).
+  Given `build`, the fork compiled and ran a crate's build script in a
+  derivation that waited only for its build dependencies (and the build
+  units of `links` dependencies, for DEP_*), as cargo's RunCustomBuild unit
+  does, and the crate copied its results in (`use_lib_build`). That allowed
+  libraries with a build script to build lean as well. On this repo through
+  chief-artificer, 32 build units, 247 derivations against 215, 3
+  interleaved rounds on an idle Callisto (8 threads):
+
+  | | before, cold s | split, cold s |
+  |---|---|---|
+  | native, `nix build` | 251.4 | 252.8 |
+  | shim, `nix build` | 290.7 (earlier run) | 290.8 |
+  | native, tk | 262.8 | 265.6 |
+
+  The root's build unit finished 4 s after tonic-prost, about when the
+  root library would have reached its build script anyway: its build
+  dependencies (prost-build, tonic-prost-build) are on the same busy
+  machine, and the build is CPU-bound there, so starting work earlier
+  doesn't finish it earlier. It may pay on a wider pool, where an idle
+  machine is free to run it; measure there before bringing it back.
 - `nix/crates`: this repo's crate graph through crate2nix, as plain
   `buildRustCrate`, the shim and the native backend; `bench/crates-*.nix`
   are the bench sets, with the cargo build as a fourth.
