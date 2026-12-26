@@ -83,6 +83,14 @@ let
     && (crate.buildInputs or [ ]) == [ ]
     && lib.all (a: builtins.match "[A-Z][A-Z0-9_]*" a != null) (builtins.attrNames extraAttrs);
 
+  # `libFrom = <the crate's library unit>`: this is the crate's bins unit.
+  # It compiles no library and runs no build script; the library unit's
+  # build-script results (lib.sh's use_lib_build) and its rlib (it is in
+  # `dependencies` too) are what the binaries build against, as in a build of
+  # both at once. So the library leaves the end of the build: dependents of
+  # its metadata, and the binaries' link, are all that wait for it.
+  libFrom = crate.libFrom or null;
+
   info = d: d.rustCrate or (fail "dependency ${d.name or "?"} wasn't built by the pipelined buildRustCrate");
   dependencies = crate.dependencies or [ ];
   buildDependencies = crate.buildDependencies or [ ];
@@ -184,6 +192,18 @@ let
   workspaceMember = crate.workspace_member or ".";
 
   q = lib.escapeShellArg;
+
+  libFromError =
+    if libFrom == null then
+      null
+    else if bins == [ ] then
+      "libFrom is for a crate's bins unit, and this one builds no binaries"
+    else if (info libFrom).crateName != crateName then
+      "libFrom is ${(info libFrom).crateName}, not this crate's library"
+    else if !(lib.any (d: d.drvPath == libFrom.drvPath) dependencies) then
+      "libFrom must be in dependencies too, which give the binaries its rlib"
+    else
+      null;
 
   # In every derivation of the crate (each shim stage runs it again): the
   # cargo environment, and the dependencies this crate's library sees.
@@ -360,14 +380,21 @@ let
       {
         output = "out";
         build = ''
-          ${buildScript}
+          ${
+            if libFrom != null then
+              "use_lib_build ${q crateName} ${(info libFrom).infoDir}"
+            else
+              buildScript
+          }
           ${useBuildVars "$out"}
           install_info "$out"
           EXTRA_LIB=
-          if [[ -n "$(lib_source)" ]]; then
-            compile_lib plain link
-            EXTRA_LIB="--extern $CRATE_NAME=target/lib/${libFile ".rlib"}"
-          fi
+          ${lib.optionalString (libFrom == null) ''
+            if [[ -n "$(lib_source)" ]]; then
+              compile_lib plain link
+              EXTRA_LIB="--extern $CRATE_NAME=target/lib/${libFile ".rlib"}"
+            fi
+          ''}
           ${lib.concatMapStrings (b: ''
             mkdir -p target/bin
             build_bin ${q (b.name or crateName)} "${
@@ -420,6 +447,7 @@ let
     "sha256"
     "pipelined"
     "lean"
+    "libFrom"
   ];
   unsupported = builtins.filter (a: crate ? ${a} && crate.${a} != false && crate.${a} != [ ] && crate.${a} != { }) [
     "buildTests"
@@ -501,6 +529,8 @@ let
 in
 if unsupported != [ ] then
   fail "unsupported: ${lib.concatStringsSep ", " unsupported}"
+else if libFromError != null then
+  fail libFromError
 else if workspaceMember == null then
   fail "workspace_member = null (searching for the member) isn't supported"
 else

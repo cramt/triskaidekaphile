@@ -217,6 +217,15 @@ the field. The final `nix.build.result` still lists every output.
   stdenv's default hooks), against 0.06 s of rustc. A bare derivation running
   the same rustc takes 0.09 s from start to stop. The checks compare the
   lean `.rmeta` and `.rlib` with stdenv's byte for byte.
+- `libFrom` (2026-12-26): a crate's binaries as their own unit. With
+  `libFrom = <the crate's library unit>` (also in `dependencies`), the fork
+  compiles no library and runs no build script. It takes the library unit's
+  build-script output and OUT_DIR from its info directory, rewrites paths
+  under the library's build directory to its own, and rebuilds the build
+  vars from that output (`use_lib_build`). The binaries then see the same
+  cfgs, rustc-env, link arguments and OUT_DIR as a build of both at once.
+  The library compiles as soon as its dependencies' metadata is there, not
+  at the end of the build behind every rlib.
 - `nix/crates`: this repo's crate graph through crate2nix, as plain
   `buildRustCrate`, the shim and the native backend; `bench/crates-*.nix`
   are the bench sets, with the cargo build as a fourth.

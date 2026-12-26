@@ -161,6 +161,32 @@ install_info() {
   fi
   if [[ -n "$(ls -A target/build)" ]]; then
     cp -r target/build/* "$dir/lib/"
+    # where the build script ran: its output (the .opt) can name paths under
+    # it, which a crate's bins unit (`libFrom`) rewrites to its own
+    printf '%s\n' "$PWD" >"$dir/lib/.build-root"
+  fi
+}
+
+# use_lib_build NAME INFO_DIR: in a crate's bins unit, the build-script
+# results its library unit left in INFO_DIR (install_info), back where the
+# script would have put them here, and target/build-vars.sh from its output:
+# the cfgs, rustc-env, link arguments and OUT_DIR a build of both at once
+# gives the binaries, without running the script again.
+use_lib_build() {
+  local name=$1 info=$2 f root
+  for f in "$name" "$name.out" "$name.opt"; do
+    if [[ -e $info/lib/$f ]]; then
+      cp -r --no-preserve=mode "$info/lib/$f" target/build/
+    fi
+  done
+  if [[ -e target/build/$name.opt ]]; then
+    root=$(cat "$info/lib/.build-root")
+    if [[ $root != "$PWD" ]]; then
+      sed -i "s|$root/|$PWD/|g" "target/build/$name.opt"
+    fi
+    save_build_vars "target/build/$name.opt"
+  else
+    save_build_vars ""
   fi
 }
 

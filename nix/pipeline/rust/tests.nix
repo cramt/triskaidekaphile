@@ -10,7 +10,8 @@ let
 
   workspace = workspaceWith { };
   # leanable: what a caller that has listed each source passes, `lean = true`
-  # on every crate without a build.rs (all but a)
+  # on every crate without a build.rs (all but a and d; a lean crate with one
+  # fails, as d did here before it was listed)
   workspaceWith =
     { leanable ? false }:
     pipeline:
@@ -25,7 +26,7 @@ let
             edition = "2021";
             src = ./test/${name};
           }
-          // lib.optionalAttrs (leanable && name != "a") { lean = true; }
+          // lib.optionalAttrs (leanable && !builtins.elem name [ "a" "d" ]) { lean = true; }
           // extra
         );
     in
@@ -47,6 +48,29 @@ let
           }
         ];
       };
+      # d (a library, a binary and a build script) built at once, and split
+      # into its library unit and a bins unit that takes the library's
+      # build-script results instead of running the script, which panics there
+      dBin = [
+        {
+          name = "d";
+          path = "src/main.rs";
+        }
+      ];
+      dBoth = crate "d" { crateBin = dBin; };
+      dLib = crate "d" { pipelined = false; };
+      dBins = crate "d" {
+        # another name, so another build directory: the library's build
+        # output names paths under its own, which the bins unit rewrites
+        src = builtins.path {
+          path = ./test/d;
+          name = "d-bins";
+        };
+        libFrom = dLib;
+        dependencies = [ dLib ];
+        crateBin = dBin;
+        D_BUILD_SCRIPT_MUST_NOT_RUN = "1";
+      };
     };
 
   shimPipeline = mkPipeline { backend = "shim"; };
@@ -59,6 +83,18 @@ let
   native = workspace nativePipeline;
   shimLean = workspaceWith { leanable = true; } shimPipeline;
   nativeLean = workspaceWith { leanable = true; } nativePipeline;
+
+  # a bins unit's libFrom must be among its dependencies, which give it the rlib
+  libFromRefused =
+    !(builtins.tryEval
+      (shimPipeline.buildRustCrate {
+        crateName = "d";
+        version = "0.1.0";
+        src = ./test/d;
+        libFrom = shim.dLib;
+        crateBin = shim.dBin;
+      }).drvPath
+    ).success;
 
   isLean = d: d.drvAttrs.builder == pkgs.stdenv.shell && !(d.drvAttrs ? stdenv);
   # a library built in one stage is lean too: it compiles and doesn't link
@@ -128,12 +164,17 @@ let
       ! ls ${ws.a.out}/lib/*.rmeta
       # the proc-macro and the binary are one stage
       ls ${ws.m}/lib/libm-*.so
+      # split or not, d's binary sees the same build-script results
+      [ "$(${ws.dBoth}/bin/d)" = "from rustc-env from rustc-env cfg from OUT_DIR" ]
+      [ "$(${ws.dBins}/bin/d)" = "from rustc-env from rustc-env cfg from OUT_DIR" ]
+      grep -q 'rustc-link-search=native=/build/d-bins/target/build/d.out$' ${ws.dBins}/lib/d.opt
       touch $out
     '';
 in
 # a and b split in two, m and c not: six derivations in the shim
 assert builtins.length shimDrvs == 6;
 assert builtins.length (drvs native) == 4;
+assert libFromRefused;
 # b's two stages are lean; a (a build script), m (a proc-macro), c
 # (binaries) and the hooked override are not
 assert isLean shimLean.b.rmeta && isLean shimLean.b.out && isLean nativeLean.b && isLean oneStage;
