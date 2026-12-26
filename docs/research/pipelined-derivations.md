@@ -205,6 +205,18 @@ the field. The final `nix.build.result` still lists every output.
   crate2nix's Cargo.nix takes as `buildRustCrateForPkgs`. A plain library
   crate has outputs `rmeta` and `out`; proc-macros, crates with binaries
   and other crate types link, so they are one stage.
+- `lean` (2026-12-26): `pipeline.mkDerivation { lean.path = [ ... ]; }`
+  builds without stdenv (`nix/pipeline/lean-builder.sh`). It unpacks `src`
+  where stdenv would, then runs `configurePhase` and the stages with only
+  `path` on PATH. Its other arguments can only be UPPER_CASE environment,
+  so a hook meant for stdenv can't be silently dropped. The rust fork uses
+  it for a library the caller marks `lean = true`, meaning its source has no
+  build.rs. Such a library never runs a C compiler or linker. On an idle
+  Callisto a trivial crate's stdenv derivation spends 0.22–0.41 s in
+  setup.sh alone (about 14.5k bash statements over 22 inputs, mostly
+  stdenv's default hooks), against 0.06 s of rustc. A bare derivation running
+  the same rustc takes 0.09 s from start to stop. The checks compare the
+  lean `.rmeta` and `.rlib` with stdenv's byte for byte.
 - `nix/crates`: this repo's crate graph through crate2nix, as plain
   `buildRustCrate`, the shim and the native backend; `bench/crates-*.nix`
   are the bench sets, with the cargo build as a fourth.

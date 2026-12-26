@@ -8,7 +8,11 @@ let
   inherit (pkgs) lib;
   mkPipeline = args: import ../. ({ inherit pkgs; } // args);
 
-  workspace =
+  workspace = workspaceWith { };
+  # leanable: what a caller that has listed each source passes, `lean = true`
+  # on every crate without a build.rs (all but a)
+  workspaceWith =
+    { leanable ? false }:
     pipeline:
     let
       build = pipeline.buildRustCrate;
@@ -21,6 +25,7 @@ let
             edition = "2021";
             src = ./test/${name};
           }
+          // lib.optionalAttrs (leanable && name != "a") { lean = true; }
           // extra
         );
     in
@@ -44,12 +49,51 @@ let
       };
     };
 
-  shim = workspace (mkPipeline { backend = "shim"; });
-  native = workspace (mkPipeline {
+  shimPipeline = mkPipeline { backend = "shim"; };
+  nativePipeline = mkPipeline {
     backend = "native";
     publish = pkgs.callPackage ../fake-daemon.nix { };
     requireBuilderRpc = false;
-  });
+  };
+  shim = workspace shimPipeline;
+  native = workspace nativePipeline;
+  shimLean = workspaceWith { leanable = true; } shimPipeline;
+  nativeLean = workspaceWith { leanable = true; } nativePipeline;
+
+  isLean = d: d.drvAttrs.builder == pkgs.stdenv.shell && !(d.drvAttrs ? stdenv);
+  # a library built in one stage is lean too: it compiles and doesn't link
+  oneStageWith =
+    lean:
+    shimPipeline.buildRustCrate {
+      crateName = "b";
+      version = "0.1.0";
+      src = ./test/b;
+      inherit lean;
+      pipelined = false;
+      dependencies = [ shimLean.a shimLean.m ];
+    };
+  oneStage = oneStageWith true;
+  # an override with a stdenv hook keeps stdenv, lean or not
+  hooked = shimPipeline.buildRustCrate {
+    crateName = "b";
+    version = "0.1.0";
+    src = ./test/b;
+    lean = true;
+    postPatch = "true";
+    dependencies = [ shimLean.a shimLean.m ];
+  };
+
+  # Without stdenv, b's library is the same bytes: nothing stdenv sets up
+  # reaches rustc
+  sameAsStdenv =
+    name: ws:
+    pkgs.runCommand "pipeline-rust-lean-same-${name}" { } ''
+      set -x
+      cmp ${shim.b.rmeta}/lib/libb-*.rmeta ${ws.b.rmeta}/lib/libb-*.rmeta
+      cmp ${shim.b.out}/lib/libb-*.rlib ${ws.b.out}/lib/libb-*.rlib
+      cmp ${oneStageWith false}/lib/libb-*.rlib ${oneStage}/lib/libb-*.rlib
+      touch $out
+    '';
 
   # A daemon that refuses every publish: publishing early is only an
   # optimisation, so the workspace still builds, every output registered at
@@ -90,8 +134,16 @@ in
 # a and b split in two, m and c not: six derivations in the shim
 assert builtins.length shimDrvs == 6;
 assert builtins.length (drvs native) == 4;
+# b's two stages are lean; a (a build script), m (a proc-macro), c
+# (binaries) and the hooked override are not
+assert isLean shimLean.b.rmeta && isLean shimLean.b.out && isLean nativeLean.b && isLean oneStage;
+assert !(isLean shimLean.a.rmeta || isLean shimLean.m || isLean shimLean.c || isLean hooked);
 {
   pipeline-rust-shim = check "shim" shim;
   pipeline-rust-native = check "native" native;
   pipeline-rust-refused-publish-builds = check "refused" refused;
+  pipeline-rust-shim-lean = check "shim-lean" shimLean;
+  pipeline-rust-native-lean = check "native-lean" nativeLean;
+  pipeline-rust-shim-lean-same = sameAsStdenv "shim" shimLean;
+  pipeline-rust-native-lean-same = sameAsStdenv "native" nativeLean;
 }

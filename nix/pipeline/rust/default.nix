@@ -24,6 +24,7 @@
   pipeline,
   rustc,
   jq,
+  buildPackages,
   defaultCrateOverrides,
   pkgsBuildBuild,
   # upstream's default: one unit, the fastest code
@@ -63,6 +64,24 @@ let
       "pipelined"
     else
       "linked";
+
+  # Built without stdenv (pipeline.mkDerivation's `lean`) when nothing here
+  # needs it. A library with no build script never runs the C compiler or a
+  # linker (rustc writes the .rmeta and .rlib itself), so it needs no cc
+  # wrapper, setup hooks or native inputs, and stdenv's setup would be most
+  # of a small crate's derivation (about 0.3 s and 14k bash statements, where
+  # rustc takes 0.06 s). Only the caller can know there's no build.rs
+  # (upstream looks for one when building), so it says so: `lean = true`.
+  # Overrides that bring inputs or stdenv hooks (anything not UPPER_CASE
+  # environment) keep stdenv.
+  extraAttrs = removeAttrs crate processedAttrs;
+  lean =
+    (crate.lean or false)
+    && libOnly
+    && !(crate ? build)
+    && (crate.nativeBuildInputs or [ ]) == [ ]
+    && (crate.buildInputs or [ ]) == [ ]
+    && lib.all (a: builtins.match "[A-Z][A-Z0-9_]*" a != null) (builtins.attrNames extraAttrs);
 
   info = d: d.rustCrate or (fail "dependency ${d.name or "?"} wasn't built by the pipelined buildRustCrate");
   dependencies = crate.dependencies or [ ];
@@ -241,7 +260,15 @@ let
   # and run; its results go to target/build (OUT_DIR among them) and
   # target/build-vars.sh, both carried to the shim's next stage, and its
   # DEP_* variables for dependents to target/env.
-  buildScript = ''
+  buildScript = if lean then leanBuildScript else fullBuildScript;
+  leanBuildScript = ''
+    if [[ -e build.rs ]]; then
+      echo "${crateName} has a build.rs, but was built with lean = true, which has no C toolchain for it; build it without lean" >&2
+      exit 1
+    fi
+    save_build_vars ""
+  '';
+  fullBuildScript = ''
     for f in ${lib.concatMapStringsSep " " (d: (info d).linkFile) completeBuildDeps}; do
       ln -sf "$f" target/buildDeps/
     done
@@ -392,6 +419,7 @@ let
     "workspace_member"
     "sha256"
     "pipelined"
+    "lean"
   ];
   unsupported = builtins.filter (a: crate ? ${a} && crate.${a} != false && crate.${a} != [ ] && crate.${a} != { }) [
     "buildTests"
@@ -401,26 +429,44 @@ let
     "devDependencies"
   ];
 
+  src = crate.src or (fail "no src (crate2nix gives one; fetchCrate isn't wired)");
   self = pipeline.mkDerivation (
-    {
-      pname = "rust_${crateName}";
-      inherit version configurePhase;
-      src = crate.src or (fail "no src (crate2nix gives one; fetchCrate isn't wired)");
-      depsBuildBuild = [ pkgsBuildBuild.stdenv.cc ];
-      nativeBuildInputs = [
-        rustc
-        jq
-      ]
-      ++ lib.optional stdenv.hasCC stdenv.cc
-      ++ (crate.nativeBuildInputs or [ ]);
-      buildInputs = (crate.buildInputs or [ ]) ++ completePropagatedBuildInputs;
-      dontStrip = !release;
-      # rlibs keep the metadata dependents need (nixpkgs #218712)
-      stripExclude = [ "*.rlib" ];
-      meta.mainProgram = crateName;
-    }
-    // (if kind == "pipelined" then pipelinedStages else linkedStages)
-    // removeAttrs crate processedAttrs
+    if lean then
+      {
+        pname = "rust_${crateName}";
+        inherit version configurePhase src;
+        lean.path = [
+          rustc
+          jq
+        ]
+        ++ (with buildPackages; [
+          coreutils
+          gnutar
+          gzip
+        ]);
+        meta.mainProgram = crateName;
+      }
+      // (if kind == "pipelined" then pipelinedStages else linkedStages)
+      // extraAttrs
+    else
+      {
+        pname = "rust_${crateName}";
+        inherit version configurePhase src;
+        depsBuildBuild = [ pkgsBuildBuild.stdenv.cc ];
+        nativeBuildInputs = [
+          rustc
+          jq
+        ]
+        ++ lib.optional stdenv.hasCC stdenv.cc
+        ++ (crate.nativeBuildInputs or [ ]);
+        buildInputs = (crate.buildInputs or [ ]) ++ completePropagatedBuildInputs;
+        dontStrip = !release;
+        # rlibs keep the metadata dependents need (nixpkgs #218712)
+        stripExclude = [ "*.rlib" ];
+        meta.mainProgram = crateName;
+      }
+      // (if kind == "pipelined" then pipelinedStages else linkedStages)
+      // extraAttrs
   );
 
   rustCrate = {

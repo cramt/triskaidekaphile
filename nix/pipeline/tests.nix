@@ -108,6 +108,25 @@ let
   nativeToy = toy native { };
   shimToy = toy shim { };
 
+  # the same stages without stdenv: the source is unpacked as stdenv would
+  # (to its name without the hash, writable), and nothing else is on PATH
+  leanSrc = pkgs.writeTextDir "lean-src/greeting" "hi";
+  leanToy =
+    p:
+    p.mkDerivation {
+      pname = "pipeline-toy";
+      version = "1";
+      src = "${leanSrc}/lean-src";
+      lean.path = [ pkgs.coreutils ];
+      inherit stages;
+      carry = [ "work" ];
+      configurePhase = ''
+        [ "$(basename "$PWD")" = lean-src ] && [ "$(cat greeting)" = hi ] && [ -w greeting ]
+      '';
+    };
+  nativeLeanToy = leanToy native;
+  shimLeanToy = leanToy shim;
+
   drvCount = t: builtins.length (lib.unique (map (o: t.${o}.drvPath) [ "first" "second" "out" ]));
 
   # the real native derivation asks for the feature that gives it the daemon
@@ -183,6 +202,24 @@ let
         carry-escapes = base // {
           carry = [ "../x" ];
         };
+        # a lean build has no stdenv to take inputs or hooks, and always unpacks
+        lean-with-inputs = base // {
+          src = ./.;
+          lean.path = [ ];
+          buildInputs = [ pkgs.hello ];
+        };
+        lean-with-hook = base // {
+          src = ./.;
+          lean.path = [ ];
+          postUnpack = "true";
+        };
+        lean-without-src = base // {
+          lean.path = [ ];
+        };
+        lean-not-a-path = base // {
+          src = ./.;
+          lean = [ ];
+        };
       };
       accepted = lib.filterAttrs (
         _: args:
@@ -250,6 +287,8 @@ let
 in
 assert drvCount nativeToy == 1;
 assert drvCount shimToy == 3;
+assert drvCount nativeLeanToy == 1;
+assert drvCount shimLeanToy == 3;
 assert realNative.requiredSystemFeatures == [ "builder-rpc-v0" ];
 assert realNative.outputs == [ "out" "first" "second" ];
 {
@@ -257,6 +296,8 @@ assert realNative.outputs == [ "out" "first" "second" ];
   # the script copies the log before it returns, so only its own publish
   pipeline-toy-native-one-pass = checkToy "native-one-pass" onePass { submitted = "first"; };
   pipeline-toy-shim = checkToy "shim" shimToy { };
+  pipeline-toy-native-lean = checkToy "native-lean" nativeLeanToy { submitted = "first\\nsecond"; };
+  pipeline-toy-shim-lean = checkToy "shim-lean" shimLeanToy { };
   pipeline-refusals = refused;
   pipeline-publish = publishCommand;
   pipeline-fake-daemon = fakeRefuses;

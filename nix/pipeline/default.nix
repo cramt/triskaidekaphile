@@ -94,12 +94,36 @@ let
 
   fail = msg: throw "pipeline.mkDerivation: ${msg}";
 
+  # What a lean derivation takes besides the stage declarations. The rest must
+  # be environment (UPPER_CASE): a phase, hook or input list meant for stdenv
+  # would be silently ignored without it.
+  leanArgs = [
+    "pname"
+    "version"
+    "src"
+    "configurePhase"
+    "meta"
+    "passthru"
+    "lean"
+  ];
+  notLeanArg = a: !(builtins.elem a leanArgs) && builtins.match "[A-Z][A-Z0-9_]*" a == null;
+
   validate =
     args:
     let
       stages = args.stages or (fail "`stages` is required");
       names = map (s: s.output) stages;
       carry = args.carry or [ ];
+      lean = args.lean or null;
+      badLean = builtins.filter notLeanArg (
+        builtins.attrNames (
+          removeAttrs args [
+            "stages"
+            "carry"
+            "onePass"
+          ]
+        )
+      );
       badArgs = builtins.filter (a: args ? ${a}) forbiddenArgs;
       badStage = lib.findFirst (
         s: !(builtins.isAttrs s) || builtins.attrNames s != [ "build" "output" ]
@@ -131,16 +155,58 @@ let
       fail "carry is a list of relative paths inside the build directory, got ${builtins.toJSON badCarry}"
     else if (args.onePass or null) != null && !(builtins.isString args.onePass) then
       fail "onePass is a script or null"
+    else if lean != null && !(builtins.isAttrs lean && builtins.attrNames lean == [ "path" ]) then
+      fail "lean is { path = [ packages ]; } or null"
+    else if lean != null && !(args ? src) then
+      fail "a lean derivation needs `src`: its builder always unpacks"
+    else if lean != null && badLean != [ ] then
+      fail "${lib.concatStringsSep ", " badLean} would be ignored by a lean derivation, which has no stdenv; it takes ${lib.concatStringsSep ", " leanArgs} and UPPER_CASE environment"
     else
       {
         inherit stages names carry;
         onePass = args.onePass or null;
+        mk = if lean == null then stdenv.mkDerivation else leanDerivation lean.path;
         rest = removeAttrs args [
           "stages"
           "carry"
           "onePass"
+          "lean"
         ];
       };
+
+  # stdenv.mkDerivation's stand-in for `lean`: a plain derivation whose
+  # builder is lean-builder.sh, with PATH from `path` alone. It takes the
+  # attributes the backends hand stdenv.mkDerivation; the stdenv-only ones
+  # among them are what lean-builder.sh does anyway (no install or fixup).
+  leanDerivation =
+    path: attrs:
+    let
+      drv = derivation (
+        removeAttrs attrs [
+          "nativeBuildInputs"
+          "dontInstall"
+          "dontFixup"
+          "meta"
+          "passthru"
+        ]
+        // {
+          name = "${attrs.pname}-${attrs.version}";
+          inherit (stdenv.buildPlatform) system;
+          builder = stdenv.shell;
+          args = [
+            "-e"
+            ./lean-builder.sh
+          ];
+          # the native backend's pipeline-publish comes as a native input
+          PATH = lib.makeBinPath (path ++ attrs.nativeBuildInputs or [ ]);
+        }
+      );
+    in
+    drv
+    // (attrs.passthru or { })
+    // {
+      meta = attrs.meta or { };
+    };
 
   # Shell for both backends. pipelinePublish OUTPUT: stdenv's per-output
   # fixups (strip, patchelf, patchShebangs) on OUTPUT, which can't run at the
@@ -184,6 +250,7 @@ let
       stages,
       names,
       onePass,
+      mk,
       rest,
       ...
     }:
@@ -213,7 +280,7 @@ let
         ''
       ) stages;
     in
-    stdenv.mkDerivation (
+    mk (
       rest
       // {
         # out first: it is the default output, the whole result
@@ -244,6 +311,7 @@ let
       stages,
       names,
       carry,
+      mk,
       rest,
       ...
     }:
@@ -258,7 +326,7 @@ let
           hasCarryOut = !last && carry != [ ];
           hasCarryIn = i > 0 && carry != [ ];
         in
-        stdenv.mkDerivation (
+        mk (
           rest
           // {
             # its own pname, so history keyed on pname (src/store/path.rs)
@@ -326,6 +394,10 @@ else
     # onePass: native only. One script for every stage that calls
     #   `pipelinePublish OUTPUT` as each output is done; the rest are
     #   published when it returns. The shim runs the stages.
+    # lean: { path = [ packages ]; } builds without stdenv (lean-builder.sh):
+    #   unpack `src` as stdenv would, `configurePhase`, the stages, with only
+    #   `path` on PATH and no hooks or fixups. For a build that needs nothing
+    #   stdenv sets up; its other arguments can only be UPPER_CASE environment.
     #
     # The result has an attribute per output in both backends, so dependents
     # write `foo.rmeta` or `foo.out` and never know which built it.
