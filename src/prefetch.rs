@@ -213,7 +213,12 @@ pub fn ask_all(
     paths: &[StorePath],
     agent: &ureq::Agent,
 ) -> (BTreeMap<StorePath, Answer>, usize) {
-    const WIDTH: usize = 64;
+    // A miss is asked of every cache, at 0.2-0.4 s a 404 each, so a plan of
+    // a graph nothing has cached is requests x latency / WIDTH: a cold
+    // triskaidekaphile through chief-artificer's cargo backend (602 paths,
+    // 6.3k requests over 10 remote caches) planned in 18.1 s at 64, 13.1 s at
+    // 192 and 14.9 s at 512, from luna.
+    const WIDTH: usize = 192;
     let requests = std::sync::atomic::AtomicUsize::new(0);
     /// What one substituter said about one path.
     #[derive(Clone)]
@@ -590,7 +595,12 @@ pub fn lookup_all(
 ) -> BTreeMap<StorePath, NarInfo> {
     // most requests are misses on most substituters, which costs latency,
     // not bandwidth
-    const WIDTH: usize = 64;
+    // A miss is asked of every cache, at 0.2-0.4 s a 404 each, so a plan of
+    // a graph nothing has cached is requests x latency / WIDTH: a cold
+    // triskaidekaphile through chief-artificer's cargo backend (602 paths,
+    // 6.3k requests over 10 remote caches) planned in 18.1 s at 64, 13.1 s at
+    // 192 and 14.9 s at 512, from luna.
+    const WIDTH: usize = 192;
     let found = Mutex::new(BTreeMap::new());
     let next = Mutex::new(paths.iter());
     thread::scope(|s| {
@@ -614,9 +624,9 @@ pub fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         // ureq keeps one idle connection per host by default; with dozens of
         // threads asking the same caches, every other request paid a TLS
-        // handshake
-        .max_idle_connections_per_host(64)
-        .max_idle_connections(256)
+        // handshake. As many as ask_all's WIDTH asks one cache at once
+        .max_idle_connections_per_host(192)
+        .max_idle_connections(1024)
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(60))
         .build()
