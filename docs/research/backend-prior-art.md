@@ -29,7 +29,7 @@ question is about what tri itself copies or links.
 
 | Project | Layers | Language | Licence (from the repo) | Status, 2026-12-31 | Verdict for tri |
 |---|---|---|---|---|---|
-| [harmonia](https://github.com/nix-community/harmonia) | 1 (ref scan, NAR), 2 (narinfo, signatures), 3 (DB, GC), 4 (protocol server) | Rust | MIT; some files `EUPL-1.2 OR MIT` | active, last commit 2026-12-27, release harmonia-v3.3.0 2026-09-18 | **Depend on it.** The only permissive Rust stack that covers every layer. Pin as a git dependency |
+| [harmonia](https://github.com/nix-community/harmonia) | 1 (ref scan, NAR), 2 (narinfo, signatures), 3 (DB, GC), 4 (protocol server) | Rust | MIT; some files `EUPL-1.2 OR MIT` | active, last commit 2026-12-27, release harmonia-v3.3.0 2026-09-18 | **Depend on it.** Permissive and covers every layer (ekabuild, found in the second pass, does too). Pin as a git dependency |
 | Nix ([NixOS/nix](https://github.com/NixOS/nix)) | all (the spec) | C++ | LGPL-2.1 (`COPYING`) | active, last commit 2026-12-29, latest tag 2.36.1 | **Read as the spec.** Write tri's code from it, don't copy it |
 | [snix](https://git.snix.dev/snix/snix) | 1 (bwrap and OCI builders), 2, 4 (partial daemon) | Rust | GPL-3.0; `.proto` files MIT | active, last commit 2026-12-29, no releases | **Read only**, unless tri goes GPL-3.0. Best second implementation of the build env |
 | [tvix](https://github.com/tvlfyi/tvix) | eval only now | Rust | GPL-3.0 | eval active (2026-12-25); build/castore/store deleted 2025-05-30 | Nothing for the backend |
@@ -52,6 +52,13 @@ question is about what tri itself copies or links.
 | `hakoniwa` | 1 | Rust | LGPL-3.0-only WITH LGPL-3.0-linking-exception | crate 1.8.1, 2026-11-08 | Usable, but tri needs Nix-specific setup it doesn't model |
 | `birdcage` | 1 | Rust | GPL-3.0-or-later | crate 0.8.1, 2024-04-19 | Avoid: GPL and stale |
 | `nix`, `rustix`, `libseccomp`, `landlock`, `cgroups-rs` | 1 (syscalls) | Rust | MIT; Apache-2.0/MIT variants | all updated in 2025-2026 | **Depend on** for the mechanics |
+| [ekabuild](https://github.com/ekala-project/ekabuild) (second pass) | 1, 2, 3, 4, scheduler | Rust | MIT OR Apache-2.0 | created 2026-12-29, last commit 2026-12-30; beta, VMs only | **Read first, copy freely.** The closest project to tri's whole plan |
+| [tribuchet](https://github.com/Mic92/tribuchet) (second pass) | 1 via `external-builders`, remote workers | Rust | MIT | last push 2026-12-27; experimental | **Copy.** Step 0 already built: own sandbox behind a stock daemon |
+| [jdix](https://github.com/jdx/jdix) (second pass) | eval, 1, 2, 3 (rootless, no daemon) | Rust | MIT | last push 2026-12-30, v1.11.0 2026-12-29 | **Read** its bwrap builder and differential tests |
+| harmonia [PR #849](https://github.com/nix-community/harmonia/pull/849) (second pass) | 1 inside harmonia-daemon | Rust | MIT | open since 2026-08 | **Watch.** Would make harmonia a building daemon |
+| [rio-build](https://github.com/Mic92/rio-build) (second pass) | 4, scheduler, chunked CAS | Rust | BSD-3-Clause | last push 2026-06-25 | **Read** for scheduling across Kubernetes builder pods |
+| [sui](https://github.com/pleme-io/sui) (second pass) | eval, 1, 2 | Rust | MIT | last push 2026-12-29; remote builds not implemented | Low priority |
+| iets `connect+` backend ([8384c3f](https://github.com/numtide/iets/commit/8384c3fa449a66c10994fd436bc44fe8f2d497bf), second pass) | eval-to-backend protocol | Rust | LGPL-2.1 | 2026-12-30, 2 commits ahead of `main`, not merged | **Track.** A typed StoreService/BuildService a tri backend could serve |
 
 ## What the licences mean for tri
 
@@ -326,7 +333,10 @@ run on the same store.
   implements only read queries (`is_valid_path`, `query_path_info`,
   `query_path_from_hash_part`, `query_realisation`,
   `query_valid_paths`). So the framework is complete and the store
-  behind it is the part tri would write.
+  behind it is the part tri would write. That is master. A build
+  pipeline (executor, sandbox, DAG scheduler, NAR import) is in open
+  [PR #849](https://github.com/nix-community/harmonia/pull/849), for
+  example [`33227ca`](https://github.com/nix-community/harmonia/commit/33227ca04c3a6ac5ae68ae9b6780141c85765352).
 - `harmonia-store-remote` is the matching client, with a connection
   pool. Hydra's builder and nix-ninja both use it.
 - snix
@@ -519,9 +529,95 @@ Not a layer, but the closest neighbours to what tri already does.
   `nar`, `path`, `hash`, `resolve`, and no sandbox code. tri already
   writes its own equivalents.
 
+## Second pass: projects the first pass missed
+
+Found on 2026-12-31 from searches for "Rust nix-daemon" and from
+announcements. All of them except iets are MIT, Apache-2.0 or BSD, so
+tri can copy them whatever licence it picks.
+
+- **ekabuild** ([repo](https://github.com/ekala-project/ekabuild),
+  `Cargo.toml`: `license = "MIT OR Apache-2.0"`). A Rust replacement for
+  `nix-daemon`, Linux first. It has an unprivileged daemon, a
+  per-build-subuid namespace sandbox (`ekabuild-sandbox`: seccomp,
+  Landlock, `pasta` for fixed-output builds), substitution, GC, the
+  worker, common and serve protocols, and one daemon-wide scheduler with
+  placement and hedging over ssh, ssh-ng and iroh peers
+  (`ekabuild-sched`, `ekabuild-peer`). It also has a BLAKE3/FastCDC
+  CAS beside `/nix/store`. Its
+  [status](https://github.com/ekala-project/ekabuild/blob/master/docs/status.md)
+  (2026-12-27) reports 222 pass / 26 skip / 5 xfail on upstream Nix's
+  functional suite against the C++ daemon's 227 / 26 / 0. It also
+  reports differential builds identical to the C++ daemon's except for
+  upstream non-determinism, and a 7-day VM soak ending about
+  2027-01-03. It has not run outside VMs. It is the same plan as tri's,
+  further along on correctness and not on scheduling data. Read its
+  `docs/` and `research/` decision log before designing anything.
+  `ekabuild-difftest` and `ekabuild-conformance` are the fidelity
+  harness tri's step 1 needs.
+- **tribuchet** ([repo](https://github.com/Mic92/tribuchet),
+  [DESIGN.md](https://github.com/Mic92/tribuchet/blob/main/DESIGN.md),
+  MIT). Remote builds driven by `external-builders`. Nix runs a shim
+  that sends `build.json` to a hub, the hub schedules it onto a
+  worker, and the worker runs the builder in its own Linux namespace
+  sandbox, with a per-build cgroup when the cgroup is delegated and
+  `pasta` networking for fixed-output builds. Outputs return as chunked
+  NARs to the scratch paths, and Nix registers them. Its key point is
+  that scratch paths are the same on both sides, so nothing is
+  rewritten. That is tri's step 0, already built, with workers over
+  gRPC and mTLS. Its README says it needs "a small patch for uid-range
+  builds".
+- **jdix** ([repo](https://github.com/jdx/jdix), MIT). An evaluator,
+  store and builder with no daemon and no `/nix`.
+  `crates/jdix-nix-build` builds under bubblewrap (Seatbelt on macOS)
+  with the inputs mounted at their real store paths, multiple outputs
+  and `__structuredAttrs`. It has differential tests against Nix in
+  `crates/jdix-nix-runtime/tests/differential`. It is rootless and
+  relocating, so its store side doesn't fit tri. Its builder and its
+  tests do.
+- **harmonia PR #849**: see the harmonia section. If it merges,
+  harmonia becomes a building daemon under MIT.
+- **rio-build** ([repo](https://github.com/Mic92/rio-build),
+  BSD-3-Clause). A worker-protocol (`ssh-ng://`) build backend on
+  Kubernetes with critical-path priority, locality placement weighted
+  by transfer cost, size-class routing and a FastCDC/BLAKE3 CAS. Last
+  push 2026-06-25. Read it for the scheduling, which overlaps
+  `place.rs`.
+- **sui** ([repo](https://github.com/pleme-io/sui), MIT). A Rust `nix`
+  with a sandboxed local builder and reference scanning. Remote builds
+  are `NotImplemented` per its
+  [BUILDER-PLATFORM.md](https://docs.rs/crate/pleme-io-sui/latest/source/docs/BUILDER-PLATFORM.md).
+  Low priority.
+- **iets `connect+` backend**
+  ([8384c3f](https://github.com/numtide/iets/commit/8384c3fa449a66c10994fd436bc44fe8f2d497bf),
+  2026-12-30, not on `main` yet). It splits iets' builder backend into
+  typed `nix.store.v1.StoreService` and `nix.build.v1.BuildService`
+  protobuf services over ConnectRPC, with build graphs streamed in
+  batches and no NAR or ATerm on the wire. If it lands, tri could serve
+  it as iets' backend instead of reading a feed file. Only the
+  `.proto` contract would need implementing, not iets code.
+- Also seen, not studied: [numtide/nix-wire](https://github.com/numtide/nix-wire)
+  (MIT, wire-protocol tools), [RNIX](https://github.com/hatake716/RNIX)
+  (GPL-3.0, built on snix), [Quenix](https://github.com/ep0ll/Quenix)
+  (GPL-3.0, created 2026-12-24),
+  [sirius](https://github.com/NickCao/sirius) (MIT, dead since 2022),
+  and a scheduler PR on nix-grpc-store
+  ([#560](https://github.com/Mic92/nix-grpc-store/pull/560)), which tri's
+  grpc executor talks to.
+
 ## What to copy first for step 1 (the sandboxed builder)
 
-Ranked by value per day of work, keeping tri's licence open.
+Ranked by value per day of work, keeping tri's licence open. The second
+pass changes the order: ekabuild and tribuchet already have
+permissively licensed sandboxes that work, so items 0a and 0b come
+before writing one from Nix's source.
+
+0a. **tribuchet's worker sandbox and its `external-builders` shim**
+   (MIT). A stock daemon, tri owning the sandbox and cgroup: this is
+   step 0.
+0b. **ekabuild's `ekabuild-sandbox`, `ekabuild-build` and
+   `ekabuild-difftest`** (MIT OR Apache-2.0). They are a more complete
+   sandbox than tribuchet's (subuids, seccomp, Landlock) plus the
+   differential harness.
 
 1. **Nix's `registerOutputs` and `checkOutputs` as the spec**
    ([`derivation-builder-impl.cc`](https://github.com/NixOS/nix/blob/a8821cc7346955970803086a9345e8d8bae0b0b2/src/libstore/build/derivation-builder-impl.cc),
