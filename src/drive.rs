@@ -115,6 +115,11 @@ pub struct Launch {
     /// What staging makes valid on `on` first.
     pub need: Arc<BTreeSet<StorePath>>,
     pub request: Vec<DerivedPath>,
+    /// For a substitute, the derivation output to build when the daemon
+    /// finds that no substituter has the path after all, as Nix builds
+    /// what it cannot substitute. The plan took a cache's word for it, and
+    /// that word may be weeks old (`prefetch::Seen`).
+    pub fallback: Option<DerivedPath>,
     pub substitutable: Arc<BTreeSet<StorePath>>,
 }
 
@@ -228,6 +233,9 @@ pub struct Report {
     pub races_won: usize,
     /// Runs stopped because their machine's owner said no.
     pub withdrawn: usize,
+    /// Substitutes built instead, since no substituter had them: hits the
+    /// caller's `prefetch::Caches` is to forget.
+    pub built_instead: Vec<StorePath>,
     /// Every decision, in order (`crate::record`).
     pub events: Vec<record::Event>,
     pub plan: PlanRecord,
@@ -383,12 +391,15 @@ pub enum Ran {
     /// triskaidekaphile downloaded this many bytes into its NAR cache: a
     /// link's rate, not the executor's disk.
     Prefetched { bytes: u64 },
+    /// A substitute no substituter had: the daemon built its derivation
+    /// output instead (`Launch::fallback`).
+    BuiltInstead(Usage),
 }
 
 impl Ran {
     fn usage(&self) -> Usage {
         match self {
-            Ran::Daemon(u) => *u,
+            Ran::Daemon(u) | Ran::BuiltInstead(u) => *u,
             Ran::Prefetched { .. } => Usage::Unmeasured,
         }
     }
@@ -634,6 +645,26 @@ fn needs_of_all(
     out
 }
 
+/// Each output of `drvs` as what builds it, for `Launch::fallback`.
+fn index_producers<'d>(
+    into: &mut BTreeMap<StorePath, DerivedPath>,
+    drvs: impl IntoIterator<Item = (&'d DrvPath, &'d Derivation)>,
+) {
+    for (d, drv) in drvs {
+        for o in drv.outputs.names() {
+            if let Some(p) = drv.outputs.path(&o) {
+                into.insert(
+                    p.clone(),
+                    DerivedPath::Built {
+                        drv: d.clone(),
+                        outputs: BTreeSet::from([o.clone()]),
+                    },
+                );
+            }
+        }
+    }
+}
+
 /// The paths of the plan's substitutes from node `from` on, with their
 /// download sizes.
 fn substitutes(plan: &Plan, from: usize) -> impl Iterator<Item = (StorePath, u64)> + '_ {
@@ -664,6 +695,8 @@ pub struct Core<'a> {
     estimates: Vec<Vec<Estimate>>,
     links: Vec<crate::cost::Seat<'a>>,
     sub_bytes: BTreeMap<StorePath, u64>,
+    /// What builds each path the known derivations make.
+    producers: BTreeMap<StorePath, DerivedPath>,
     /// Shared with the world's runs, so replaced, not changed, as the plan
     /// grows.
     substitutable: Arc<BTreeSet<StorePath>>,
@@ -725,6 +758,8 @@ impl<'a> Core<'a> {
         }
         let sub_bytes: BTreeMap<StorePath, u64> = substitutes(plan, 0).collect();
         let substitutable: Arc<BTreeSet<StorePath>> = Arc::new(sub_bytes.keys().cloned().collect());
+        let mut producers = BTreeMap::new();
+        index_producers(&mut producers, drvs.iter());
         let needs: BTreeMap<NodeId, Arc<BTreeSet<StorePath>>> = BTreeMap::new();
         let links: Vec<crate::cost::Seat> = profiles.iter().map(Profile::seat).collect();
 
@@ -770,6 +805,7 @@ impl<'a> Core<'a> {
             estimates,
             links,
             sub_bytes,
+            producers,
             substitutable,
             needs,
             report,
@@ -825,6 +861,7 @@ impl<'a> Core<'a> {
             estimates,
             links,
             sub_bytes,
+            producers,
             substitutable,
             needs,
             report,
@@ -863,6 +900,7 @@ impl<'a> Core<'a> {
                         for n in g.nodes {
                             plan.append(n);
                         }
+                        index_producers(producers, g.drvs.iter().map(|(p, d)| (p, d)));
                         drvs.extend(g.drvs);
                         plan.root_outputs.extend(g.root_outputs);
                         if g.last.is_some() {
@@ -1405,6 +1443,10 @@ impl<'a> Core<'a> {
                 opts,
                 need,
                 request: request(&n.class),
+                fallback: match &n.class {
+                    Class::Substitute { path, .. } => producers.get(path).cloned(),
+                    _ => None,
+                },
                 substitutable: Arc::clone(substitutable),
             });
         }
@@ -1695,8 +1737,20 @@ impl<'a> Core<'a> {
                         _,
                     ) => {
                         // an import from the cache says nothing
-                        // about the link
+                        // about the link, and a build nothing about
+                        // either
                         match via {
+                            _ if matches!(used, Ran::BuiltInstead(_)) => {
+                                if !quiet {
+                                    eprintln!(
+                                        "[{:7.1}s] built {} on {}: no substituter had it after all",
+                                        d.ended.as_secs_f64(),
+                                        path.name(),
+                                        exec.name
+                                    );
+                                }
+                                report.built_instead.push(path.clone());
+                            }
                             Via::Upstream => {
                                 history.record_substitute(&exec.host, *download_bytes, wall)
                             }

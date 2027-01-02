@@ -38,7 +38,7 @@ const WORKER_MAGIC_2: u64 = 0x6478_696f;
 const STDERR_NEXT: u64 = 0x6f6c_6d67;
 const STDERR_READ: u64 = 0x6461_7461;
 const STDERR_WRITE: u64 = 0x6461_7416;
-const STDERR_LAST: u64 = 0x616c_7473;
+pub(crate) const STDERR_LAST: u64 = 0x616c_7473;
 const STDERR_ERROR: u64 = 0x6378_7470;
 const STDERR_START_ACTIVITY: u64 = 0x5354_5254;
 const STDERR_STOP_ACTIVITY: u64 = 0x5354_4f50;
@@ -1396,6 +1396,26 @@ impl<W: Write> Write for FramedSink<'_, W> {
 }
 
 #[cfg(test)]
+/// A connection past its handshake that reads `reply` and writes nowhere.
+pub(crate) fn scripted(reply: Vec<u8>, minor: u64) -> Connection {
+    Connection {
+        to: BufWriter::new(Box::new(io::sink())),
+        from: BufReader::new(Box::new(io::Cursor::new(reply))),
+        cut: Cut::Child(Arc::new(Mutex::new(None))),
+        worker_pid: None,
+        cgroup: None,
+        minor,
+        daemon_version: String::new(),
+        trusted: None,
+        features: BTreeSet::new(),
+        options: None,
+        log_tail: Vec::new(),
+        built: BTreeMap::new(),
+        child_stderr: None,
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1609,25 +1629,6 @@ mod tests {
         assert!(Transport::parse("ssh-ng://-oProxyCommand=x").is_err());
         assert!(Transport::parse("ssh-ng://").is_err());
         assert!(Transport::parse("http://x").is_err());
-    }
-
-    /// A connection past its handshake that reads `reply` and writes nowhere.
-    fn scripted(reply: Vec<u8>, minor: u64) -> Connection {
-        Connection {
-            to: BufWriter::new(Box::new(io::sink())),
-            from: BufReader::new(Box::new(io::Cursor::new(reply))),
-            cut: Cut::Child(Arc::new(Mutex::new(None))),
-            worker_pid: None,
-            cgroup: None,
-            minor,
-            daemon_version: String::new(),
-            trusted: None,
-            features: BTreeSet::new(),
-            options: None,
-            log_tail: Vec::new(),
-            built: BTreeMap::new(),
-            child_stderr: None,
-        }
     }
 
     // As Callisto's ssh proxy sent it for a salted 4-core busy loop

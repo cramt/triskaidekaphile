@@ -80,13 +80,15 @@ impl Cancel {
 }
 
 /// `published` hears each output the build publishes before it ends.
+/// `fallback` is built when no substituter has what `req` substitutes.
 fn build(
     exec: &Executor,
     opts: &Options,
     req: &[DerivedPath],
+    fallback: Option<&DerivedPath>,
     cancel: &Cancel,
     published: &mut dyn FnMut(worker::Published),
-) -> Result<Usage, JobError> {
+) -> Result<Ran, JobError> {
     let mut c = exec
         .checkout_with(Some(opts))
         .map_err(|e| JobError::Lost(e.to_string()))?;
@@ -104,7 +106,8 @@ fn build(
         exec.give_back(c);
         return Err(JobError::Cancelled);
     }
-    let (r, reusable) = build_on(&mut c, req, published);
+    let fallback = fallback.map(|f| (f, fallback_options(opts, &exec.profile)));
+    let (r, reusable) = realise(&mut c, req, fallback, published);
     // ended before the connection goes back, so no late cancel cuts it in
     // the pool
     if cancel.end() {
@@ -117,13 +120,70 @@ fn build(
     r
 }
 
+/// A substitute's fallback runs on its connection, which has one job and
+/// no say over cores, but the daemon realises everything missing under
+/// the derivation by itself, none of which the plan has as a node.
+fn fallback_options(opts: &Options, p: &Profile) -> Options {
+    Options {
+        max_jobs: u64::from(p.physical_cores.max(1)),
+        cores: 0,
+        substitute: true,
+        ..opts.clone()
+    }
+}
+
+/// `req`, and `fallback` with its options on the same connection if the
+/// daemon finds no substituter for it: a plan that took a cache's
+/// remembered word for a path builds it, as Nix would, instead of failing
+/// the run. The bool is whether the connection is fit for another op.
+fn realise(
+    c: &mut worker::Connection,
+    req: &[DerivedPath],
+    fallback: Option<(&DerivedPath, Options)>,
+    published: &mut dyn FnMut(worker::Published),
+) -> (Result<Ran, JobError>, bool) {
+    let (why, (f, opts)) = match (build_on(c, req, published), fallback) {
+        ((Ok(used), reusable), _) => return (Ok(Ran::Daemon(used)), reusable),
+        ((Err(Failure::NoSubstituters(why)), true), Some(f)) => (why, f),
+        ((Err(e), reusable), _) => return (Err(e.into()), reusable),
+    };
+    if let Err(e) = c.set_options(&opts) {
+        return (
+            Err(JobError::Lost(format!(
+                "{why}; then setting options to build it: {e}"
+            ))),
+            false,
+        );
+    }
+    match build_on(c, std::slice::from_ref(f), published) {
+        (Ok(used), reusable) => (Ok(Ran::BuiltInstead(used)), reusable),
+        (Err(e), reusable) => (Err(e.into()), reusable),
+    }
+}
+
+/// How one `BuildPathsWithResults` went wrong.
+enum Failure {
+    /// A substitute the daemon found no substituter for.
+    NoSubstituters(String),
+    Job(JobError),
+}
+
+impl From<Failure> for JobError {
+    fn from(f: Failure) -> JobError {
+        match f {
+            Failure::NoSubstituters(why) => JobError::Failed(why),
+            Failure::Job(e) => e,
+        }
+    }
+}
+
 /// The build's result, and whether the connection is fit for another op.
 fn build_on(
     c: &mut worker::Connection,
     req: &[DerivedPath],
     published: &mut dyn FnMut(worker::Published),
-) -> (Result<Usage, JobError>, bool) {
-    let mut run = |c: &mut worker::Connection| -> worker::Result<Result<Usage, JobError>> {
+) -> (Result<Usage, Failure>, bool) {
+    let mut run = |c: &mut worker::Connection| -> worker::Result<Result<Usage, Failure>> {
         let mark = c.usage_mark();
         let before = c.children_cpu();
         let results = c.build_paths_with(req, published)?;
@@ -135,7 +195,11 @@ fn build_on(
         let mut daemon = None;
         for r in &results {
             if !r.status.success() {
-                return Ok(Err(JobError::Failed(format!("{:?}: {}", r.status, r.msg))));
+                let why = format!("{:?}: {}", r.status, r.msg);
+                return Ok(Err(match r.status {
+                    worker::BuildStatus::NoSubstituters => Failure::NoSubstituters(why),
+                    _ => Failure::Job(JobError::Failed(why)),
+                }));
             }
             daemon = r.reported.or(daemon);
         }
@@ -144,8 +208,10 @@ fn build_on(
     match run(c) {
         Ok(r) => (r, true),
         // a daemon-side error ends the op cleanly; an IO error may not have
-        Err(e @ worker::Error::Daemon(_)) => (Err(JobError::Failed(e.to_string())), true),
-        Err(e) => (Err(JobError::Lost(e.to_string())), false),
+        Err(e @ worker::Error::Daemon(_)) => {
+            (Err(Failure::Job(JobError::Failed(e.to_string()))), true)
+        }
+        Err(e) => (Err(Failure::Job(JobError::Lost(e.to_string()))), false),
     }
 }
 
@@ -336,6 +402,7 @@ impl drive::World for RealWorld<'_, '_> {
                 opts,
                 need,
                 request: req,
+                fallback,
                 substitutable,
             } = l;
             let started = t0.elapsed();
@@ -368,7 +435,14 @@ impl drive::World for RealWorld<'_, '_> {
                 match stage::stage(sources, on, &need, &substitutable, holdings) {
                     Ok(st) => (
                         st,
-                        build(exec, &opts, &req, &cancel, &mut published).map(Ran::Daemon),
+                        build(
+                            exec,
+                            &opts,
+                            &req,
+                            fallback.as_ref(),
+                            &cancel,
+                            &mut published,
+                        ),
                     ),
                     // what it did is lost with the error, but not how long
                     // it took to fail
@@ -527,4 +601,100 @@ fn survey(
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::path::OutputName;
+    use crate::worker::wire::{write_bytes, write_u64};
+
+    const OUT: &str = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-gone-1.0";
+    const DRV: &str = "/nix/store/1123456789abcdfghijklmnpqrsvwxyz-gone-1.0.drv";
+
+    /// A daemon's reply to one `BuildPathsWithResults` at protocol 1.38.
+    fn result(w: &mut Vec<u8>, answers: &str, status: u64, msg: &str) {
+        write_u64(w, worker::STDERR_LAST).unwrap();
+        write_u64(w, 1).unwrap();
+        write_bytes(w, answers.as_bytes()).unwrap();
+        write_u64(w, status).unwrap();
+        write_bytes(w, msg.as_bytes()).unwrap();
+        // times built, non-deterministic, start, stop, two empty cpu
+        // optionals, no realisations
+        for n in [1, 0, 0, 0, 0, 0, 0] {
+            write_u64(w, n).unwrap();
+        }
+    }
+
+    fn substitute() -> Vec<DerivedPath> {
+        vec![DerivedPath::Opaque(StorePath::parse(OUT).unwrap())]
+    }
+
+    fn producer() -> DerivedPath {
+        DerivedPath::Built {
+            drv: DrvPath::parse(DRV).unwrap(),
+            outputs: [OutputName::new("out").unwrap()].into(),
+        }
+    }
+
+    const NO_SUBSTITUTERS: u64 = 14;
+    const PERMANENT_FAILURE: u64 = 3;
+    const NONE_HAS_IT: &str = "path is required, but there is no substituter that can build it";
+
+    // saturn's pnpm-12.26.0 on 2026-12-28 and luna's 246 on 2026-12-29:
+    // planned as substitutes on hits remembered from weeks before, failed,
+    // and took the whole deploy over to nix
+    #[test]
+    fn a_substitute_no_substituter_has_is_built_instead() {
+        let mut reply = Vec::new();
+        result(&mut reply, OUT, NO_SUBSTITUTERS, NONE_HAS_IT);
+        // SetOptions, then the build
+        write_u64(&mut reply, worker::STDERR_LAST).unwrap();
+        result(&mut reply, &format!("{DRV}!out"), 0, "");
+        let mut c = worker::scripted(reply, 38);
+        let opts = Options {
+            max_jobs: 8,
+            ..Options::default()
+        };
+        let (r, reusable) = realise(
+            &mut c,
+            &substitute(),
+            Some((&producer(), opts.clone())),
+            &mut |_| {},
+        );
+        assert!(matches!(r, Ok(Ran::BuiltInstead(_))), "{r:?}");
+        assert!(reusable);
+        assert_eq!(c.options(), Some(&opts));
+    }
+
+    #[test]
+    fn without_a_producer_no_substituter_fails_the_substitute() {
+        let mut reply = Vec::new();
+        result(&mut reply, OUT, NO_SUBSTITUTERS, NONE_HAS_IT);
+        let mut c = worker::scripted(reply, 38);
+        let (r, _) = realise(&mut c, &substitute(), None, &mut |_| {});
+        let Err(JobError::Failed(why)) = r else {
+            panic!("{r:?}")
+        };
+        assert!(why.starts_with("NoSubstituters: "), "{why}");
+    }
+
+    // a substitute that failed some other way (a bad NAR, a signature) is
+    // the cache's to fix, not hidden under a build
+    #[test]
+    fn only_no_substituter_falls_back() {
+        let mut reply = Vec::new();
+        result(&mut reply, OUT, PERMANENT_FAILURE, "hash mismatch");
+        let mut c = worker::scripted(reply, 38);
+        let (r, _) = realise(
+            &mut c,
+            &substitute(),
+            Some((&producer(), Options::default())),
+            &mut |_| {},
+        );
+        let Err(JobError::Failed(why)) = r else {
+            panic!("{r:?}")
+        };
+        assert!(why.starts_with("PermanentFailure: "), "{why}");
+    }
 }

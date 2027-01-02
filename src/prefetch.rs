@@ -294,8 +294,12 @@ pub fn ask_all(
 /// keeps it: its cache made its plan of an empty store take 0.6 s against
 /// 9.2 s for asking every cache afresh. A hit is kept for 30 days, Nix's
 /// `narinfo-cache-positive-ttl`: a hit never changes (a store path is its
-/// content) unless a cache collects it. A miss is kept for a minute, which
-/// covers one run asking twice, and not an hour as Nix's
+/// content) unless a cache collects it, and a cache that collects does
+/// (246 of luna's substitutes on 2026-12-29 were hits from 19 days before
+/// that no cache had any more). Nix gets away with the TTL because it
+/// builds what it cannot substitute; so does `crate::run`, and the hit is
+/// forgotten (`Caches::forget`). A miss is kept for a minute, which covers
+/// one run asking twice, and not an hour as Nix's
 /// `narinfo-cache-negative-ttl` does: a miss may be pushed any time, and a
 /// deploy is evaluated right when CI pushes its systems, where a stale miss
 /// turns a substitute into a build.
@@ -395,6 +399,10 @@ impl Seen {
                 }),
             },
         );
+    }
+
+    pub fn forget(&mut self, p: &StorePath) {
+        self.entries.remove(&p.base_name()[..32]);
     }
 
     pub fn save(&self) -> io::Result<()> {
@@ -539,6 +547,13 @@ impl<'a> Caches<'a> {
     /// A hit the daemon found where a substituter did not answer here.
     pub fn remember(&self, p: &StorePath, info: &crate::worker::Substitutable) {
         self.seen.lock().expect("seen").put(p, Some(info));
+    }
+
+    /// A hit no substituter could serve when the daemon went to fetch it:
+    /// a cache collected it after it was seen. Kept, it would plan the
+    /// same substitute on every run for the rest of `HIT_TTL_S`.
+    pub fn forget(&self, p: &StorePath) {
+        self.seen.lock().expect("seen").forget(p);
     }
 
     pub fn save(&self) -> io::Result<()> {
@@ -746,9 +761,13 @@ mod tests {
         // hit kept
         back.entries.values_mut().for_each(|e| e.at -= 7200);
         back.save().unwrap();
-        let later = Seen::load(&file);
+        let mut later = Seen::load(&file);
         assert!(matches!(later.get(&p), Some(Some(_))));
         assert_eq!(later.get(&q), None);
+        // a hit the daemon could not substitute is gone for good
+        later.forget(&p);
+        later.save().unwrap();
+        assert_eq!(Seen::load(&file).get(&p), None);
         fs::remove_dir_all(dir).unwrap();
     }
 

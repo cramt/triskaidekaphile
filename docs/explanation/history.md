@@ -19,7 +19,7 @@ substituters`) is an HTTP cache, triskaidekaphile asks them itself, all at once:
 substituter by substituter in priority order, skipping a path a
 higher-priority one already has, with kept-alive connections. Anything a
 substituter did not answer for still goes to the daemon. Answers are kept
-as the daemon keeps them: hits for 30 days, misses for an hour (a minute since: a stale miss turned a deploy's substitutes into builds, `scheduling.md`).
+as the daemon keeps them: hits for 30 days, misses for an hour (a minute since: a stale miss turned a deploy's substitutes into builds, `scheduling.md`). A stale hit is the other way round: a path a cache has since collected is planned as a substitute the daemon answers with `NoSubstituters`. That failed 246 jobs of luna's deploy on 2026-12-29 and handed the whole deploy to nix, so such a substitute now builds its derivation output instead, on the same connection, as Nix does, and its hit is forgotten.
 
 **Result.** Plans identical to the daemon's, on the wide bench and on the
 precompile bench against an empty store. Asking the store took:

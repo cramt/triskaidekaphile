@@ -1038,6 +1038,9 @@ fn finish(
         },
         report,
     );
+    for p in &report.built_instead {
+        caches.forget(p);
+    }
     if let Err(e) = caches.save() {
         eprintln!("triskaidekaphile: cannot save the narinfo cache: {e}");
     }
